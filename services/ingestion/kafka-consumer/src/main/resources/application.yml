@@ -1,0 +1,33 @@
+spring:
+  application:
+    name: finsight-kafka-consumer
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: finsight-ingestion-group
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      properties:
+        max.poll.records: 100
+        fetch.min.bytes: 1
+        fetch.max.wait.ms: 500
+
+finsight:
+  kafka:
+    topics:
+      raw-news: raw-news
+      raw-filings: raw-filings
+      raw-market-data: raw-market-data
+      processed-entities: processed-entities
+  pipeline:
+    nlp-service-url: ${NLP_SERVICE_URL:http://localhost:8001}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+
+server:
+  port: 8080
