@@ -1,0 +1,153 @@
+import { useParams, Link } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
+import { ArrowLeft, Building2, AlertTriangle, Users, Scale } from 'lucide-react'
+import { RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis, ResponsiveContainer, Tooltip } from 'recharts'
+import { fetchRiskProfile, fetchConnections } from '@/lib/api'
+import { RiskScoreGauge } from '@/components/ui/RiskScoreGauge'
+
+export default function CompanyDetail() {
+  const { ticker = '' } = useParams<{ ticker: string }>()
+  const sym = ticker.toUpperCase()
+
+  const { data: profile, isLoading } = useQuery({
+    queryKey: ['risk-profile', sym],
+    queryFn: () => fetchRiskProfile(sym),
+  })
+
+  const { data: connections } = useQuery({
+    queryKey: ['connections', sym],
+    queryFn: () => fetchConnections(sym),
+    enabled: !!profile,
+  })
+
+  // Radar data from risk factors (top 6)
+  const radarData = profile?.riskFactors.slice(0, 6).map((f, i) => ({
+    factor: f.length > 16 ? f.slice(0, 16) + '…' : f,
+    // Simulated exposure weight — in production would come from relationship weight
+    weight: Math.max(2, 10 - i * 1.2),
+  })) ?? []
+
+  if (isLoading) {
+    return (
+      <div className="flex-1 flex items-center justify-center">
+        <div className="w-8 h-8 border-2 border-brand border-t-transparent rounded-full animate-spin" />
+      </div>
+    )
+  }
+
+  if (!profile) {
+    return (
+      <div className="flex-1 flex flex-col items-center justify-center gap-4">
+        <Building2 className="w-12 h-12 text-text-muted opacity-30" />
+        <p className="text-text-secondary">No data found for <span className="font-mono">{sym}</span></p>
+        <Link to="/" className="btn-ghost">← Back to Overview</Link>
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex-1 overflow-y-auto p-4 space-y-4 animate-fade-in">
+
+      {/* Header */}
+      <div className="flex items-center gap-4">
+        <Link to="/" className="btn-ghost text-xs flex items-center gap-1.5 px-2 py-1.5">
+          <ArrowLeft className="w-3.5 h-3.5" /> Back
+        </Link>
+        <div>
+          <div className="flex items-center gap-3">
+            <h1 className="text-xl font-bold font-mono text-text-primary">{sym}</h1>
+            <span className="text-sm text-text-secondary">{profile.companyName}</span>
+          </div>
+          <p className="text-xs text-text-muted">{profile.documentCount} documents indexed</p>
+        </div>
+      </div>
+
+      {/* Top metrics */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+
+        {/* Risk gauge */}
+        <div className="panel p-6 flex flex-col items-center justify-center gap-2">
+          <span className="stat-label mb-2">Composite Risk Score</span>
+          <RiskScoreGauge score={profile.riskScore} size="lg" />
+          <p className="text-xs text-text-muted text-center mt-1">
+            Based on {profile.riskFactors.length} factors & {profile.regulatoryExposures.length} regulatory exposures
+          </p>
+        </div>
+
+        {/* Risk factor radar */}
+        <div className="panel p-4 md:col-span-2">
+          <h2 className="stat-label mb-3">Risk Factor Radar</h2>
+          {radarData.length > 0 ? (
+            <ResponsiveContainer width="100%" height={200}>
+              <RadarChart data={radarData} margin={{ top: 10, right: 30, bottom: 10, left: 30 }}>
+                <PolarGrid stroke="#1e3a5f" />
+                <PolarAngleAxis dataKey="factor" tick={{ fill: '#94a3b8', fontSize: 10, fontFamily: 'JetBrains Mono' }} />
+                <PolarRadiusAxis domain={[0, 10]} tick={false} axisLine={false} />
+                <Radar dataKey="weight" stroke="#2563eb" fill="#2563eb" fillOpacity={0.2} strokeWidth={1.5} />
+                <Tooltip
+                  contentStyle={{ background: '#0d1424', border: '1px solid #1e3a5f', borderRadius: 6, fontSize: 12 }}
+                />
+              </RadarChart>
+            </ResponsiveContainer>
+          ) : (
+            <div className="h-48 flex items-center justify-center text-text-muted text-sm">
+              No risk factor data available
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Detail panels */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+
+        {/* Risk factors */}
+        <div className="panel p-4">
+          <div className="flex items-center gap-2 mb-3">
+            <AlertTriangle className="w-3.5 h-3.5 text-risk-high" />
+            <h2 className="stat-label">Risk Factors ({profile.riskFactors.length})</h2>
+          </div>
+          <div className="space-y-1.5">
+            {profile.riskFactors.length > 0 ? profile.riskFactors.map((f, i) => (
+              <div key={f} className="flex items-center gap-2 text-xs">
+                <span className="font-mono text-text-muted text-2xs w-4">{String(i + 1).padStart(2, '0')}</span>
+                <span className="text-text-secondary">{f}</span>
+              </div>
+            )) : <p className="text-xs text-text-muted">None recorded</p>}
+          </div>
+        </div>
+
+        {/* Regulatory exposures */}
+        <div className="panel p-4">
+          <div className="flex items-center gap-2 mb-3">
+            <Scale className="w-3.5 h-3.5 text-risk-elevated" />
+            <h2 className="stat-label">Regulators ({profile.regulatoryExposures.length})</h2>
+          </div>
+          <div className="space-y-1.5">
+            {profile.regulatoryExposures.length > 0 ? profile.regulatoryExposures.map(r => (
+              <div key={r} className="text-xs py-1 px-2 bg-surface-elevated rounded border border-surface-border font-mono text-text-secondary">
+                {r}
+              </div>
+            )) : <p className="text-xs text-text-muted">None recorded</p>}
+          </div>
+        </div>
+
+        {/* Connected peers */}
+        <div className="panel p-4">
+          <div className="flex items-center gap-2 mb-3">
+            <Users className="w-3.5 h-3.5 text-brand" />
+            <h2 className="stat-label">Risk Peers</h2>
+          </div>
+          <div className="space-y-2">
+            {connections?.connections.slice(0, 6).map(c => (
+              <Link key={c.ticker} to={`/company/${c.ticker}`}
+                className="flex items-center justify-between text-xs hover:text-brand transition-colors group">
+                <span className="font-mono font-semibold text-text-primary group-hover:text-brand">{c.ticker}</span>
+                <span className="text-text-muted text-2xs">{c.sharedRiskFactors.length} shared risks</span>
+              </Link>
+            )) ?? <p className="text-xs text-text-muted">Loading…</p>}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}

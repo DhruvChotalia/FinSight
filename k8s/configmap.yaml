@@ -1,0 +1,38 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: finsight-config
+  namespace: finsight
+data:
+  # Service discovery — internal cluster DNS
+  NLP_PIPELINE_URL: "http://nlp-pipeline:8001"
+  GRAPH_SERVICE_URL: "http://knowledge-graph:8002"
+  RETRIEVAL_SERVICE_URL: "http://retrieval:8003"
+  LLM_ENGINE_URL: "http://llm-engine:8004"
+  AGENT_ORCHESTRATOR_URL: "http://agent-orchestrator:8005"
+  GRAPH_INTEGRATION_URL: "http://graph-integration:8006"
+
+  # Kafka (internal)
+  KAFKA_BOOTSTRAP_SERVERS: "kafka:29092"
+
+  # Neo4j (internal)
+  NEO4J_URI: "bolt://neo4j:7687"
+
+  # PostgreSQL (internal)
+  POSTGRES_HOST: "postgres"
+  POSTGRES_PORT: "5432"
+  POSTGRES_DB: "finsight"
+
+  # Redis (internal)
+  REDIS_URL: "redis://redis:6379"
+
+  # Chunking defaults
+  CHUNK_SIZE_TOKENS: "400"
+  CHUNK_OVERLAP_TOKENS: "80"
+
+  # Agent settings
+  PLANNER_MAX_ITERATIONS: "10"
+  AGENT_TIMEOUT_SECONDS: "30"
+  AGENTTRIGGER__INTERVALMINUTES: "15"
+
+  LOG_LEVEL: "INFO"

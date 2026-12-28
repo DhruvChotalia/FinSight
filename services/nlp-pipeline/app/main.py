@@ -11,6 +11,11 @@ logging.basicConfig(
 )
 log = logging.getLogger(__name__)
 
+# Layer 9: OpenTelemetry setup (must run before app creation)
+from services.observability.telemetry import setup_telemetry
+from services.observability.middleware import add_observability_middleware
+setup_telemetry("nlp-pipeline")
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -29,4 +34,5 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+add_observability_middleware(app, "nlp-pipeline")
 app.include_router(router)

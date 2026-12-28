@@ -1,0 +1,85 @@
+groups:
+  - name: finsight.latency
+    interval: 30s
+    rules:
+      - alert: HighP99Latency
+        expr: |
+          histogram_quantile(0.99,
+            sum(rate(http_server_duration_milliseconds_bucket[5m])) by (job, le)
+          ) > 2000
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High p99 latency on {{ $labels.job }}"
+          description: "p99 latency is {{ $value | humanizeDuration }}ms (threshold: 2000ms)"
+
+      - alert: LLMInferenceSlowdown
+        expr: |
+          histogram_quantile(0.95,
+            sum(rate(finsight_llm_inference_duration_bucket[5m])) by (le)
+          ) > 8000
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: "LLM inference p95 > 8s"
+          description: "LLM p95 inference: {{ $value | humanizeDuration }}ms"
+
+  - name: finsight.errors
+    interval: 30s
+    rules:
+      - alert: HighErrorRate
+        expr: |
+          sum(rate(http_server_active_requests{http_status_code=~"5.."}[5m])) by (job)
+          /
+          sum(rate(http_server_active_requests[5m])) by (job)
+          > 0.05
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Error rate > 5% on {{ $labels.job }}"
+          description: "Error rate is {{ $value | humanizePercentage }}"
+
+      - alert: ServiceDown
+        expr: up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Service {{ $labels.job }} is DOWN"
+          description: "Prometheus cannot scrape {{ $labels.instance }}"
+
+  - name: finsight.business
+    interval: 60s
+    rules:
+      - alert: HighRiskTickerDetected
+        expr: finsight_graph_risk_score > 7.5
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Critical risk score for ticker"
+          description: "Risk score {{ $value }} detected (threshold: 7.5)"
+
+      - alert: KafkaConsumerLag
+        expr: kafka_consumer_lag_sum > 10000
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Kafka consumer lag > 10k messages"
+          description: "Consumer group lag: {{ $value }} messages"
+
+      - alert: Neo4jQuerySlow
+        expr: |
+          histogram_quantile(0.95,
+            sum(rate(finsight_graph_query_duration_bucket[5m])) by (le)
+          ) > 500
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Neo4j p95 query time > 500ms"
+          description: "Neo4j query p95: {{ $value | humanizeDuration }}ms"

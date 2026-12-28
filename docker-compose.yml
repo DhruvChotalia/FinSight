@@ -87,6 +87,65 @@ services:
       - neo4j
     restart: unless-stopped
 
+  # ─── Graph Integration / C#/.NET (Layer 6) ───────────────────────────────
+  graph-integration:
+    build:
+      context: ./services/graph-integration
+      dockerfile: Dockerfile
+    container_name: finsight-graph-integration
+    ports:
+      - "8006:8006"
+    env_file:
+      - ./services/graph-integration/.env.example
+    depends_on:
+      - postgres
+      - knowledge-graph
+      - agent-orchestrator
+    restart: unless-stopped
+
+  # ─── Agent Orchestrator (Layer 5) ───────────────────────────────────────
+  agent-orchestrator:
+    build:
+      context: ./services/agent-orchestrator
+      dockerfile: Dockerfile
+    container_name: finsight-agent-orchestrator
+    ports:
+      - "8005:8005"
+    env_file:
+      - ./services/agent-orchestrator/.env.example
+    depends_on:
+      - llm-engine
+      - retrieval
+      - knowledge-graph
+    restart: unless-stopped
+
+  # ─── LLM Engine (Layer 4) ────────────────────────────────────────────────
+  llm-engine:
+    build:
+      context: ./services/llm-engine
+      dockerfile: Dockerfile
+    container_name: finsight-llm-engine
+    ports:
+      - "8004:8004"
+    env_file:
+      - ./services/llm-engine/.env.example
+    depends_on:
+      - retrieval
+      - knowledge-graph
+    restart: unless-stopped
+
+  # ─── Retrieval Service (Layer 3) ─────────────────────────────────────────
+  retrieval:
+    build:
+      context: ./services/retrieval
+      dockerfile: Dockerfile
+    container_name: finsight-retrieval
+    ports:
+      - "8003:8003"
+    env_file:
+      - ./services/retrieval/.env.example
+    restart: unless-stopped
+
   # ─── NLP Pipeline (Layer 1) ──────────────────────────────────────────────
   nlp-pipeline:
     build:
@@ -101,6 +160,111 @@ services:
       - kafka
     restart: unless-stopped
 
+  # ─── API Gateway (Layer 8) ───────────────────────────────────────────────
+  gateway:
+    build:
+      context: ./services/gateway
+      dockerfile: Dockerfile
+    container_name: finsight-gateway
+    ports:
+      - "8000:8000"
+    environment:
+      NLP_URL: http://nlp-pipeline:8001
+      GRAPH_URL: http://knowledge-graph:8002
+      RETRIEVAL_URL: http://retrieval:8003
+      LLM_URL: http://llm-engine:8004
+      ORCHESTRATOR_URL: http://agent-orchestrator:8005
+      INTEGRATION_URL: http://graph-integration:8006
+    depends_on:
+      - nlp-pipeline
+      - knowledge-graph
+      - retrieval
+      - llm-engine
+      - agent-orchestrator
+      - graph-integration
+    restart: unless-stopped
+
+  # ─── Frontend React Dashboard (Layer 8) ──────────────────────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: finsight-frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - gateway
+      - graph-integration
+    restart: unless-stopped
+
+  # ─── Layer 9: Observability Stack ────────────────────────────────────────
+  jaeger:
+    image: jaegertracing/all-in-one:1.57
+    container_name: finsight-jaeger
+    ports:
+      - "16686:16686"   # Jaeger UI
+      - "4317:4317"     # OTLP gRPC receiver
+      - "4318:4318"     # OTLP HTTP receiver
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v2.52.0
+    container_name: finsight-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./infra/monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infra/monitoring/prometheus/alert_rules.yml:/etc/prometheus/alert_rules.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--web.enable-lifecycle"
+      - "--storage.tsdb.retention.time=30d"
+    restart: unless-stopped
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    container_name: finsight-alertmanager
+    ports:
+      - "9093:9093"
+    volumes:
+      - ./infra/monitoring/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:10.4.2
+    container_name: finsight-grafana
+    ports:
+      - "3001:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: finsight_local
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_INSTALL_PLUGINS: "grafana-piechart-panel"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./infra/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+      - jaeger
+    restart: unless-stopped
+
+  kafka-exporter:
+    image: danielqsj/kafka-exporter:v1.7.0
+    container_name: finsight-kafka-exporter
+    ports:
+      - "9308:9308"
+    command:
+      - "--kafka.server=kafka:29092"
+    depends_on:
+      - kafka
+    restart: unless-stopped
+
 volumes:
   neo4j_data:
   postgres_data:
+  prometheus_data:
+  grafana_data:

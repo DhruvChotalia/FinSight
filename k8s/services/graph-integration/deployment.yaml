@@ -1,0 +1,67 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: graph-integration
+  namespace: finsight
+  labels:
+    app: graph-integration
+    layer: "6"
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: graph-integration
+  template:
+    metadata:
+      labels:
+        app: graph-integration
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8006"
+        prometheus.io/path: "/metrics"
+    spec:
+      containers:
+        - name: graph-integration
+          image: finsightacr.azurecr.io/graph-integration:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8006
+          envFrom:
+            - configMapRef:
+                name: finsight-config
+            - secretRef:
+                name: finsight-secrets
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "256Mi"
+            limits:
+              cpu: "1"
+              memory: "512Mi"
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: 8006
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: 8006
+            initialDelaySeconds: 40
+            periodSeconds: 30
+      imagePullSecrets:
+        - name: acr-secret
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: graph-integration
+  namespace: finsight
+spec:
+  selector:
+    app: graph-integration
+  ports:
+    - port: 8006
+      targetPort: 8006
+  type: ClusterIP

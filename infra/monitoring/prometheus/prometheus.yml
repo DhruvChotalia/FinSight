@@ -1,0 +1,69 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    cluster: finsight
+    env: production
+
+rule_files:
+  - /etc/prometheus/alert_rules.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
+scrape_configs:
+  # ── Python FastAPI services (/metrics exposed by opentelemetry-exporter-prometheus)
+  - job_name: nlp-pipeline
+    static_configs:
+      - targets: ["nlp-pipeline:8001"]
+    metrics_path: /metrics
+
+  - job_name: knowledge-graph
+    static_configs:
+      - targets: ["knowledge-graph:8002"]
+    metrics_path: /metrics
+
+  - job_name: retrieval
+    static_configs:
+      - targets: ["retrieval:8003"]
+    metrics_path: /metrics
+
+  - job_name: llm-engine
+    static_configs:
+      - targets: ["llm-engine:8004"]
+    metrics_path: /metrics
+
+  - job_name: agent-orchestrator
+    static_configs:
+      - targets: ["agent-orchestrator:8005"]
+    metrics_path: /metrics
+
+  - job_name: gateway
+    static_configs:
+      - targets: ["gateway:8000"]
+    metrics_path: /metrics
+
+  # ── C# ASP.NET Core service (/metrics via OpenTelemetry.Exporter.Prometheus.AspNetCore)
+  - job_name: graph-integration
+    static_configs:
+      - targets: ["graph-integration:8006"]
+    metrics_path: /metrics
+
+  # ── Kafka JMX metrics via kafka-exporter
+  - job_name: kafka
+    static_configs:
+      - targets: ["kafka-exporter:9308"]
+
+  # ── Neo4j metrics
+  - job_name: neo4j
+    static_configs:
+      - targets: ["neo4j:2004"]
+    metrics_path: /metrics
+
+  # ── Jaeger self-metrics
+  - job_name: jaeger
+    static_configs:
+      - targets: ["jaeger:14269"]
+    metrics_path: /metrics

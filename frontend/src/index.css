@@ -1,0 +1,49 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  * { box-sizing: border-box; }
+
+  html, body, #root {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    background-color: #050a14;
+    color: #e2e8f0;
+    font-family: 'Inter', system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ::-webkit-scrollbar { width: 4px; height: 4px; }
+  ::-webkit-scrollbar-track { background: #050a14; }
+  ::-webkit-scrollbar-thumb { background: #1e3a5f; border-radius: 2px; }
+  ::-webkit-scrollbar-thumb:hover { background: #2563eb; }
+
+  /* Monospace numbers for financial data */
+  .tabular-nums { font-variant-numeric: tabular-nums; font-family: 'JetBrains Mono', monospace; }
+}
+
+@layer components {
+  .panel {
+    @apply bg-surface border border-surface-border rounded-lg shadow-panel;
+  }
+  .panel-elevated {
+    @apply bg-surface-elevated border border-surface-border rounded-lg shadow-panel;
+  }
+  .btn-primary {
+    @apply bg-brand text-white px-4 py-2 rounded-md text-sm font-medium
+           hover:bg-brand-light transition-colors duration-150
+           focus:outline-none focus:ring-2 focus:ring-brand focus:ring-offset-2 focus:ring-offset-surface-base;
+  }
+  .btn-ghost {
+    @apply text-text-secondary px-3 py-2 rounded-md text-sm font-medium
+           hover:bg-surface-hover hover:text-text-primary transition-colors duration-150;
+  }
+  .risk-badge-critical { @apply bg-risk-critical/15 text-risk-critical border border-risk-critical/30 text-xs font-mono px-2 py-0.5 rounded; }
+  .risk-badge-high     { @apply bg-risk-high/15 text-risk-high border border-risk-high/30 text-xs font-mono px-2 py-0.5 rounded; }
+  .risk-badge-elevated { @apply bg-risk-elevated/15 text-risk-elevated border border-risk-elevated/30 text-xs font-mono px-2 py-0.5 rounded; }
+  .risk-badge-low      { @apply bg-risk-low/15 text-risk-low border border-risk-low/30 text-xs font-mono px-2 py-0.5 rounded; }
+  .stat-label { @apply text-2xs font-medium tracking-widest uppercase text-text-muted; }
+  .stat-value { @apply text-2xl font-semibold tabular-nums text-text-primary; }
+}
