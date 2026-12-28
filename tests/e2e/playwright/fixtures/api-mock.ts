@@ -1,0 +1,132 @@
+/**
+ * Playwright API mock fixtures.
+ * Mocks all backend API calls so E2E tests run without live services.
+ * Tests focus on UI behavior and routing — not API correctness (that's integration tests).
+ */
+import { Page, Route } from '@playwright/test'
+
+export const MOCK_GRAPH_STATS = {
+  totalNodes:         1842,
+  totalRelationships: 4291,
+  companyCount:       47,
+  riskFactorCount:    128,
+  regulatorCount:     12,
+  documentCount:      392,
+}
+
+export const MOCK_RISK_PROFILE = (ticker: string) => ({
+  ticker,
+  companyName:          `${ticker} Corp`,
+  riskScore:            6.8,
+  riskFactors:          ['regulatory risk', 'credit risk', 'market volatility'],
+  regulatoryExposures:  ['SEC', 'FTC'],
+  documentCount:        14,
+  lastUpdated:          new Date().toISOString(),
+})
+
+export const MOCK_CONNECTIONS = (ticker: string) => ({
+  ticker,
+  connections: [
+    { ticker: 'MSFT', sharedRiskFactors: ['regulatory risk'], connectionStrength: 0.72 },
+    { ticker: 'GOOGL', sharedRiskFactors: ['market volatility', 'regulatory risk'], connectionStrength: 0.61 },
+  ],
+})
+
+export const MOCK_SEARCH_RESULTS = {
+  results: [
+    {
+      chunkId:     'chunk-001',
+      content:     'Apple Inc faces significant regulatory risk from the SEC.',
+      ticker:      'AAPL',
+      sourceType:  'sec_edgar',
+      score:       0.92,
+      entities:    ['Apple Inc', 'SEC', 'regulatory risk'],
+      publishedAt: '2024-11-01T00:00:00Z',
+      url:         null,
+    },
+    {
+      chunkId:    'chunk-002',
+      content:    'JPMorgan disclosed credit risk and liquidity risk in Q4.',
+      ticker:     'JPM',
+      sourceType: 'news',
+      score:      0.85,
+      entities:   ['JPMorgan', 'credit risk', 'liquidity risk'],
+      publishedAt: '2024-10-15T00:00:00Z',
+      url:        null,
+    },
+  ],
+  totalCount: 2,
+  searchMode: 'hybrid',
+}
+
+export const MOCK_LLM_ANSWER = {
+  answer: 'Apple faces regulatory risk primarily from the SEC and FTC related to antitrust. Additionally, credit risk and market volatility are cited in their 10-K filings.',
+  citations: [
+    {
+      chunkId:     'chunk-001',
+      snippet:     'Apple Inc faces significant regulatory risk from the SEC.',
+      sourceType:  'sec_edgar',
+      publishedAt: '2024-11-01T00:00:00Z',
+      url:         null,
+    },
+  ],
+  contextChunksUsed: 5,
+  model:             'llama-3.2-3b-instruct',
+  tokensUsed:        312,
+}
+
+export const MOCK_ALERTS = [
+  {
+    id:         'alert-001',
+    ticker:     'AAPL',
+    alertType:  'HIGH_RISK',
+    riskScore:  8.2,
+    summary:    'SEC investigation opened — regulatory risk elevated to critical.',
+    riskFactors: ['regulatory risk', 'SEC probe'],
+    detectedAt: new Date(Date.now() - 1800_000).toISOString(),
+  },
+  {
+    id:         'alert-002',
+    ticker:     'JPM',
+    alertType:  'ELEVATED_RISK',
+    riskScore:  5.9,
+    summary:    'Credit risk indicators rising in consumer lending portfolio.',
+    riskFactors: ['credit risk'],
+    detectedAt: new Date(Date.now() - 7200_000).toISOString(),
+  },
+]
+
+/** Installs all API mocks on a Playwright page. */
+export async function mockAllAPIs(page: Page): Promise<void> {
+  // Graph stats
+  await page.route('**/graph/stats', (route: Route) =>
+    route.fulfill({ json: MOCK_GRAPH_STATS }))
+
+  // Risk profile — any ticker
+  await page.route('**/company/*/risk-profile', (route: Route) => {
+    const ticker = route.request().url().split('/company/')[1]?.split('/')[0] ?? 'AAPL'
+    route.fulfill({ json: MOCK_RISK_PROFILE(ticker) })
+  })
+
+  // Connections
+  await page.route('**/company/*/connections', (route: Route) => {
+    const ticker = route.request().url().split('/company/')[1]?.split('/')[0] ?? 'AAPL'
+    route.fulfill({ json: MOCK_CONNECTIONS(ticker) })
+  })
+
+  // Search
+  await page.route('**/search**', (route: Route) =>
+    route.fulfill({ json: MOCK_SEARCH_RESULTS }))
+
+  // Alerts
+  await page.route('**/alerts**', (route: Route) =>
+    route.fulfill({ json: MOCK_ALERTS }))
+
+  // Ask AI
+  await page.route('**/ask', (route: Route) =>
+    route.fulfill({ json: MOCK_LLM_ANSWER }))
+
+  // Index stats
+  await page.route('**/index/stats', (route: Route) =>
+    route.fulfill({ json: { chunkCount: 1200, indexName: 'finsight-docs' } }))
+}
