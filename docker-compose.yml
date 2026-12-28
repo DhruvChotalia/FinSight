@@ -73,6 +73,20 @@ services:
     ports:
       - "6379:6379"
 
+  # ─── Knowledge Graph Service (Layer 2) ───────────────────────────────────
+  knowledge-graph:
+    build:
+      context: ./services/knowledge-graph
+      dockerfile: Dockerfile
+    container_name: finsight-knowledge-graph
+    ports:
+      - "8002:8002"
+    env_file:
+      - ./services/knowledge-graph/.env.example
+    depends_on:
+      - neo4j
+    restart: unless-stopped
+
   # ─── NLP Pipeline (Layer 1) ──────────────────────────────────────────────
   nlp-pipeline:
     build:

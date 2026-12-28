@@ -1,0 +1,73 @@
+from pydantic import BaseModel
+from typing import Optional
+
+
+# ── Inbound (from NLP pipeline) ───────────────────────────────────────────────
+
+class ExtractedEntity(BaseModel):
+    text: str
+    label: str
+    normalizedText: str
+    startChar: int
+    endChar: int
+    confidence: float = 1.0
+
+
+class EntityRelation(BaseModel):
+    source: str
+    sourceLabel: str
+    relation: str
+    target: str
+    targetLabel: str
+
+
+class ProcessedDocument(BaseModel):
+    eventId: str
+    sourceTicker: Optional[str]
+    sourceType: str
+    publishedAt: Optional[str]
+    url: Optional[str]
+    rawContent: str
+    entities: list[ExtractedEntity]
+    relations: list[EntityRelation]
+    entityCount: int = 0
+
+
+# ── Outbound (query responses) ────────────────────────────────────────────────
+
+class RiskProfile(BaseModel):
+    ticker: str
+    companyName: str
+    riskFactors: list[str]
+    regulatoryExposures: list[str]
+    associatedPersons: list[str]
+    documentCount: int
+    riskScore: float                # derived from degree centrality
+
+
+class CompanyConnection(BaseModel):
+    ticker: str
+    name: str
+    sharedRiskFactors: list[str]
+    connectionStrength: int         # number of shared risk factors
+
+
+class GraphStats(BaseModel):
+    totalNodes: int
+    totalRelationships: int
+    companyCount: int
+    personCount: int
+    riskFactorCount: int
+    documentCount: int
+
+
+class ShortestPath(BaseModel):
+    sourceTicker: str
+    targetTicker: str
+    pathLength: int
+    path: list[dict]                # list of {node, label, relationship}
+
+
+class CommunityClusters(BaseModel):
+    clusters: list[dict]            # [{clusterId, companies, dominantRisk}]
+    totalClusters: int

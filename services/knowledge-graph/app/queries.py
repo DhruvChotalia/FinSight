@@ -1,0 +1,219 @@
+import logging
+from neo4j import AsyncDriver
+from .models import RiskProfile, CompanyConnection, GraphStats, ShortestPath, CommunityClusters
+
+log = logging.getLogger(__name__)
+
+
+async def get_risk_profile(driver: AsyncDriver, ticker: str) -> RiskProfile | None:
+    """Full risk profile for a company: risk factors, regulators, executives, document count, risk score."""
+    async with driver.session() as session:
+        result = await session.run(
+            """
+            MATCH (c:Company {ticker: $ticker})
+            OPTIONAL MATCH (c)-[:HAS_RISK_FACTOR]->(r:RiskFactor)
+            OPTIONAL MATCH (c)-[:MENTIONED_WITH_REGULATOR]->(reg:Regulator)
+            OPTIONAL MATCH (p:Person)-[:ASSOCIATED_WITH]->(c)
+            OPTIONAL MATCH (d:Document)-[:MENTIONS_COMPANY]->(c)
+            RETURN c.name AS name,
+                   collect(DISTINCT r.name)   AS riskFactors,
+                   collect(DISTINCT reg.name) AS regulators,
+                   collect(DISTINCT p.normalizedName) AS persons,
+                   count(DISTINCT d) AS docCount
+            """,
+            ticker=ticker,
+        )
+        row = await result.single()
+        if not row or not row["name"]:
+            return None
+
+        risk_score = min(10.0, len(row["riskFactors"]) * 1.5 + len(row["regulators"]) * 2.0)
+        return RiskProfile(
+            ticker=ticker,
+            companyName=row["name"],
+            riskFactors=row["riskFactors"],
+            regulatoryExposures=row["regulators"],
+            associatedPersons=row["persons"],
+            documentCount=row["docCount"],
+            riskScore=round(risk_score, 2),
+        )
+
+
+async def get_company_connections(driver: AsyncDriver, ticker: str) -> list[CompanyConnection]:
+    """Companies that share risk factors with the given company — closest risk neighbors."""
+    async with driver.session() as session:
+        result = await session.run(
+            """
+            MATCH (c:Company {ticker: $ticker})-[:HAS_RISK_FACTOR]->(r:RiskFactor)
+                  <-[:HAS_RISK_FACTOR]-(other:Company)
+            WHERE other.ticker <> $ticker
+            RETURN other.ticker AS ticker,
+                   other.name   AS name,
+                   collect(DISTINCT r.name) AS sharedRisks,
+                   count(r) AS strength
+            ORDER BY strength DESC
+            LIMIT 10
+            """,
+            ticker=ticker,
+        )
+        rows = await result.data()
+        return [
+            CompanyConnection(
+                ticker=row["ticker"] or "",
+                name=row["name"],
+                sharedRiskFactors=row["sharedRisks"],
+                connectionStrength=row["strength"],
+            )
+            for row in rows
+        ]
+
+
+async def get_graph_stats(driver: AsyncDriver) -> GraphStats:
+    """High-level graph statistics."""
+    async with driver.session() as session:
+        result = await session.run(
+            """
+            MATCH (n) WITH labels(n)[0] AS label, count(n) AS cnt
+            RETURN label, cnt
+            """
+        )
+        rows = await result.data()
+        counts = {row["label"]: row["cnt"] for row in rows if row["label"]}
+
+        rel_result = await session.run("MATCH ()-[r]->() RETURN count(r) AS total")
+        rel_row = await rel_result.single()
+
+        return GraphStats(
+            totalNodes=sum(counts.values()),
+            totalRelationships=rel_row["total"] if rel_row else 0,
+            companyCount=counts.get("Company", 0),
+            personCount=counts.get("Person", 0),
+            riskFactorCount=counts.get("RiskFactor", 0),
+            documentCount=counts.get("Document", 0),
+        )
+
+
+async def get_shortest_path(driver: AsyncDriver, source_ticker: str, target_ticker: str) -> ShortestPath | None:
+    """Shortest relationship path between two companies through the knowledge graph."""
+    async with driver.session() as session:
+        result = await session.run(
+            """
+            MATCH (src:Company {ticker: $source}), (tgt:Company {ticker: $target})
+            MATCH path = shortestPath((src)-[*..6]-(tgt))
+            RETURN [node IN nodes(path) | {name: coalesce(node.name, node.normalizedName, ''),
+                                           label: labels(node)[0]}] AS nodes,
+                   [rel IN relationships(path) | type(rel)] AS rels,
+                   length(path) AS pathLength
+            LIMIT 1
+            """,
+            source=source_ticker,
+            target=target_ticker,
+        )
+        row = await result.single()
+        if not row:
+            return None
+
+        path_steps = []
+        for i, node in enumerate(row["nodes"]):
+            step = {"node": node["name"], "label": node["label"]}
+            if i < len(row["rels"]):
+                step["relationship"] = row["rels"][i]
+            path_steps.append(step)
+
+        return ShortestPath(
+            sourceTicker=source_ticker,
+            targetTicker=target_ticker,
+            pathLength=row["pathLength"],
+            path=path_steps,
+        )
+
+
+async def get_top_risk_companies(driver: AsyncDriver, risk_factor: str, limit: int = 10) -> list[dict]:
+    """All companies exposed to a given risk factor, ranked by relationship weight."""
+    async with driver.session() as session:
+        result = await session.run(
+            """
+            MATCH (c:Company)-[r:HAS_RISK_FACTOR]->(rf:RiskFactor)
+            WHERE toLower(rf.name) CONTAINS toLower($riskFactor)
+            RETURN c.ticker AS ticker, c.name AS name,
+                   c.sector AS sector, r.weight AS exposureWeight
+            ORDER BY exposureWeight DESC
+            LIMIT $limit
+            """,
+            riskFactor=risk_factor,
+            limit=limit,
+        )
+        return await result.data()
+
+
+async def get_community_clusters(driver: AsyncDriver) -> CommunityClusters:
+    """
+    Louvain community detection via GDS — groups companies by shared risk exposure.
+    Falls back to manual clustering if GDS plugin is not available.
+    """
+    async with driver.session() as session:
+        try:
+            # Project an in-memory graph for GDS
+            await session.run(
+                """
+                CALL gds.graph.project.cypher(
+                    'riskGraph',
+                    'MATCH (c:Company) RETURN id(c) AS id',
+                    'MATCH (c1:Company)-[:HAS_RISK_FACTOR]->(r:RiskFactor)<-[:HAS_RISK_FACTOR]-(c2:Company)
+                     RETURN id(c1) AS source, id(c2) AS target, count(r) AS weight'
+                ) YIELD graphName
+                """
+            )
+            result = await session.run(
+                """
+                CALL gds.louvain.stream('riskGraph')
+                YIELD nodeId, communityId
+                MATCH (c:Company) WHERE id(c) = nodeId
+                RETURN communityId, collect(c.ticker) AS companies
+                ORDER BY communityId
+                """
+            )
+            rows = await result.data()
+            await session.run("CALL gds.graph.drop('riskGraph') YIELD graphName")
+
+            clusters = [
+                {"clusterId": row["communityId"], "companies": row["companies"]}
+                for row in rows
+            ]
+
+        except Exception:
+            # GDS not available — manual cluster by shared risk
+            log.warning("GDS not available — falling back to manual risk clustering")
+            result = await session.run(
+                """
+                MATCH (c:Company)-[:HAS_RISK_FACTOR]->(r:RiskFactor)
+                RETURN r.name AS riskFactor, collect(DISTINCT c.ticker) AS companies
+                ORDER BY size(companies) DESC
+                LIMIT 10
+                """
+            )
+            rows = await result.data()
+            clusters = [
+                {"clusterId": i, "companies": row["companies"], "dominantRisk": row["riskFactor"]}
+                for i, row in enumerate(rows)
+            ]
+
+        return CommunityClusters(clusters=clusters, totalClusters=len(clusters))
+
+
+async def fulltext_search(driver: AsyncDriver, query: str, limit: int = 20) -> list[dict]:
+    """Full-text search across companies and risk factors."""
+    async with driver.session() as session:
+        result = await session.run(
+            """
+            CALL db.index.fulltext.queryNodes('company_fulltext', $query)
+            YIELD node, score
+            RETURN labels(node)[0] AS label, node.name AS name,
+                   node.ticker AS ticker, score
+            ORDER BY score DESC
+            LIMIT $limit
+            """,
+            query=query,
+            limit=limit,
+        )
+        return await result.data()
