@@ -1,0 +1,69 @@
+import sys
+import os
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+
+from app.extractor import extract_entities, extract_relations, normalize_entity
+
+
+def test_ticker_extraction():
+    text = "AAPL reported record earnings while TSLA missed estimates."
+    entities = extract_entities(text)
+    labels = {e.label for e in entities}
+    tickers = [e.normalizedText for e in entities if e.label == "TICKER"]
+    assert "TICKER" in labels
+    assert "Apple Inc" in tickers or "AAPL" in tickers
+
+
+def test_risk_factor_extraction():
+    text = "The company faces significant liquidity risk and credit risk from its loan portfolio."
+    entities = extract_entities(text)
+    risk_entities = [e for e in entities if e.label == "RISK_FACTOR"]
+    assert len(risk_entities) >= 1
+    risk_texts = [e.normalizedText.lower() for e in risk_entities]
+    assert any("liquidity" in r or "credit" in r for r in risk_texts)
+
+
+def test_org_extraction():
+    text = "JPMorgan Chase announced a $2 billion buyback as Goldman Sachs reported record profits."
+    entities = extract_entities(text)
+    org_entities = [e for e in entities if e.label in ("ORG", "TICKER")]
+    assert len(org_entities) >= 1
+
+
+def test_money_extraction():
+    text = "Apple reported revenue of $119.6 billion, up 6% year over year."
+    entities = extract_entities(text)
+    money_entities = [e for e in entities if e.label == "MONEY"]
+    assert len(money_entities) >= 1
+
+
+def test_deduplication():
+    text = "Apple Apple Apple reported earnings. Apple stock rose."
+    entities = extract_entities(text)
+    apple_entities = [e for e in entities if "apple" in e.normalizedText.lower() or e.text.lower() == "apple"]
+    assert len(apple_entities) <= 2  # deduplicated
+
+
+def test_relations_company_to_risk():
+    text = "Tesla faces significant market risk and currency risk in overseas operations."
+    entities = extract_entities(text)
+    relations = extract_relations(entities, "TSLA")
+    risk_relations = [r for r in relations if r.relation == "HAS_RISK_FACTOR"]
+    assert len(risk_relations) >= 1
+
+
+def test_normalize_ticker():
+    assert normalize_entity("AAPL", "TICKER") == "Apple Inc"
+    assert normalize_entity("$TSLA", "TICKER") == "Tesla Inc"
+
+
+def test_empty_content_no_crash():
+    entities = extract_entities("   ")
+    assert isinstance(entities, list)
+
+
+def test_regulator_extraction():
+    text = "The SEC launched an investigation and the Federal Reserve raised interest rates."
+    entities = extract_entities(text)
+    reg_entities = [e for e in entities if e.label == "REGULATOR"]
+    assert len(reg_entities) >= 1

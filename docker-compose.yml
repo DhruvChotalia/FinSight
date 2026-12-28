@@ -73,6 +73,20 @@ services:
     ports:
       - "6379:6379"
 
+  # ─── NLP Pipeline (Layer 1) ──────────────────────────────────────────────
+  nlp-pipeline:
+    build:
+      context: ./services/nlp-pipeline
+      dockerfile: Dockerfile
+    container_name: finsight-nlp-pipeline
+    ports:
+      - "8001:8001"
+    env_file:
+      - ./services/nlp-pipeline/.env.example
+    depends_on:
+      - kafka
+    restart: unless-stopped
+
 volumes:
   neo4j_data:
   postgres_data:
