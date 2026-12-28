@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom'
-import { Search, Wifi, WifiOff } from 'lucide-react'
+import { Search, Wifi } from 'lucide-react'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { fetchGraphStats } from '@/lib/api'

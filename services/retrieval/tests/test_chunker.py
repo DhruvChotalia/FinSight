@@ -46,10 +46,10 @@ def test_short_text_single_chunk():
 
 
 def test_long_text_multiple_chunks():
-    # Repeat sentences to exceed 400 tokens
-    sentence = "Apple reported record quarterly earnings driven by strong iPhone sales. "
-    text = sentence * 30
-    chunks = chunk_by_sentences(text, max_tokens=400, overlap_tokens=80)
+    # Repeat a longer sentence enough times to exceed max_tokens=100
+    sentence = "Apple reported record quarterly earnings driven by strong iPhone and services revenue. "
+    text = sentence * 20  # ~300 tokens, well above max_tokens=100
+    chunks = chunk_by_sentences(text, max_tokens=100, overlap_tokens=20)
     assert len(chunks) > 1
 
 

@@ -47,7 +47,6 @@ builder.Services.AddOpenTelemetry()
     .WithTracing(t => t
         .AddAspNetCoreInstrumentation()
         .AddHttpClientInstrumentation()
-        .AddEntityFrameworkCoreInstrumentation()
         .AddOtlpExporter(o => o.Endpoint = new Uri(otelEndpoint)))
     .WithMetrics(m => m
         .AddAspNetCoreInstrumentation()

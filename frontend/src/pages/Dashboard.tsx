@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { Activity, Database, FileText, TrendingUp, ArrowRight } from 'lucide-react'
-import { RadarChart, Radar, PolarGrid, PolarAngleAxis, ResponsiveContainer,
+import { ResponsiveContainer,
          AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts'
 import { fetchGraphStats, fetchAlerts, fetchIndexStats, fetchRiskProfile } from '@/lib/api'
 import { AlertFeed } from '@/components/ui/AlertFeed'

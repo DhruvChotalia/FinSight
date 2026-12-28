@@ -136,8 +136,10 @@ public class GraphService
         Stream content,
         CancellationToken ct = default)
     {
-        await _graphClient.Sites[siteId]
-            .Drive
+        // Graph SDK v5: upload via /drives/{drive-id}/root:/{path}:/content
+        var drive = await _graphClient.Sites[siteId].Drive.GetAsync(cancellationToken: ct);
+        if (drive?.Id == null) return;
+        await _graphClient.Drives[drive.Id]
             .Root
             .ItemWithPath($"FinSight/Reports/{fileName}")
             .Content
