@@ -81,22 +81,23 @@ Kafka topics → spaCy entity extraction → Neo4j graph writes → Azure AI Sea
 Seeded with real financial data from SEC 10-K filings and public regulatory records:
 
 - **10 companies tracked:** AAPL, NVDA, JPM, GS, MSFT, AMZN, BAC, TSLA, META, BRK.B
-- **90 nodes:** Company, Executive, RiskFactor, Regulator, Alert node types
-- **115 relationships:** REGULATED_BY, OVERSEES, FILED_WITH, FACES_RISK, HAS_ALERT
+- **90 nodes:** Company, RiskFactor, Regulator, Alert node types
+- **115 relationships:** HAS_RISK (50), REGULATED_BY (43), RELATED_TO (14), HAS_ALERT (8)
 - **Real risk factors** sourced from actual SEC filings
-- **Real regulatory relationships:** SEC, FTC, Federal Reserve, CFPB, NHTSA, EU Commission
+- **Real regulatory relationships:** 22 regulators, including SEC, FTC, Federal Reserve, CFPB, NHTSA and EU DMA
 - **8 live risk alerts** based on real events (NHTSA Tesla investigation, EU DMA fines, etc.)
 
 Query the graph at `http://localhost:7474` with credentials `neo4j / finsight_local`:
 ```cypher
 // View full risk network
-MATCH (c:Company)-[r]->(n) RETURN c, r, n LIMIT 100
+MATCH (c:Company)-[r]->(n) RETURN c, r, n
 
 // Find companies with active alerts
-MATCH (c:Company)-[:HAS_ALERT]->(a:Alert) RETURN c.name, a.message, a.severity
+MATCH (c:Company)-[:HAS_ALERT]->(a:Alert) RETURN c.name, a.title, a.severity
 
 // Regulatory exposure
-MATCH (reg:Regulator)-[:OVERSEES]->(c:Company) RETURN reg.name, collect(c.ticker)
+MATCH (reg:Regulator)-[:REGULATED_BY]-(c:Company)
+RETURN reg.name, collect(c.ticker)
 ```
 
 ---
