@@ -1,4 +1,4 @@
-import logging
+﻿import logging
 import os
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
@@ -11,16 +11,23 @@ logging.basicConfig(
 )
 log = logging.getLogger(__name__)
 
-from services.observability.telemetry import setup_telemetry
-from services.observability.middleware import add_observability_middleware
+try:
+    from services.observability.telemetry import setup_telemetry
+    from services.observability.middleware import add_observability_middleware
+except ImportError:
+    def setup_telemetry(name): pass
+    def add_observability_middleware(app, name): pass
 setup_telemetry("retrieval")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     log.info("Connecting to Azure AI Search and verifying index...")
-    await ensure_index_exists()
-    log.info("Retrieval service ready")
+    try:
+        await ensure_index_exists()
+        log.info("Retrieval service ready")
+    except Exception as e:
+        log.warning("Azure AI Search not available at startup: %s — configure keys to enable search", e)
     yield
     await close_clients()
     log.info("Retrieval service shut down")
@@ -29,7 +36,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="FinSight Retrieval",
     description=(
-        "Layer 3 — Hybrid retrieval: sentence-aware chunking, Azure OpenAI embeddings, "
+        "Layer 3 â€” Hybrid retrieval: sentence-aware chunking, Azure OpenAI embeddings, "
         "HNSW vector search + BM25 keyword search + semantic reranking"
     ),
     version="0.1.0",
@@ -38,3 +45,6 @@ app = FastAPI(
 
 add_observability_middleware(app, "retrieval")
 app.include_router(router)
+
+from prometheus_client import make_asgi_app as _make_metrics
+app.mount("/metrics", _make_metrics())

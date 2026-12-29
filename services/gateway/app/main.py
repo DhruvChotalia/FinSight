@@ -73,6 +73,30 @@ def _resolve_service(path: str) -> Optional[str]:
     return None
 
 
+@app.get("/health")
+async def health():
+    """Aggregate health from all services."""
+    statuses = {}
+
+    async def probe(name: str, base: str):
+        try:
+            r = await _client.get(
+                f"{base}/health",
+                timeout=httpx.Timeout(4.0, connect=2.0)
+            )
+            statuses[name] = "ok" if r.status_code == 200 else "degraded"
+        except Exception:
+            statuses[name] = "unreachable"
+
+    await asyncio.wait_for(
+        asyncio.gather(*[probe(n, u) for n, u in SERVICES.items()]),
+        timeout=5.0
+    )
+
+    overall = "ok" if all(v == "ok" for v in statuses.values()) else "degraded"
+    return JSONResponse({"status": overall, "services": statuses})
+
+
 @app.api_route("/{path:path}", methods=["GET", "POST", "PUT", "DELETE", "PATCH"])
 async def proxy(request: Request, path: str):
     target_base = _resolve_service(f"/{path}")
@@ -108,21 +132,3 @@ async def proxy(request: Request, path: str):
         headers=dict(resp.headers),
         media_type=resp.headers.get("content-type"),
     )
-
-
-@app.get("/health")
-async def health():
-    """Aggregate health from all services."""
-    statuses = {}
-
-    async def probe(name: str, base: str):
-        try:
-            r = await _client.get(f"{base}/health", timeout=3.0)
-            statuses[name] = "ok" if r.status_code == 200 else "degraded"
-        except Exception:
-            statuses[name] = "unreachable"
-
-    await asyncio.gather(*[probe(n, u) for n, u in SERVICES.items()])
-
-    overall = "ok" if all(v == "ok" for v in statuses.values()) else "degraded"
-    return JSONResponse({"status": overall, "services": statuses})

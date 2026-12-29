@@ -1,4 +1,4 @@
-import logging
+﻿import logging
 import os
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
@@ -11,14 +11,18 @@ logging.basicConfig(
 )
 log = logging.getLogger(__name__)
 
-from services.observability.telemetry import setup_telemetry
-from services.observability.middleware import add_observability_middleware
+try:
+    from services.observability.telemetry import setup_telemetry
+    from services.observability.middleware import add_observability_middleware
+except ImportError:
+    def setup_telemetry(name): pass
+    def add_observability_middleware(app, name): pass
 setup_telemetry("llm-engine")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    log.info("LLM engine starting — Azure AI Foundry endpoint: %s",
+    log.info("LLM engine starting â€” Azure AI Foundry endpoint: %s",
              os.getenv("AZURE_FOUNDRY_ENDPOINT", "not configured"))
     yield
     await close_client()
@@ -28,9 +32,9 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="FinSight LLM Engine",
     description=(
-        "Layer 4 — Fine-tuned Llama 3.2 on Azure AI Foundry. "
-        "RAG pipeline: hybrid retrieval (Layer 3) → Jinja2 prompt → "
-        "ChatCompletions → structured answer with citations."
+        "Layer 4 â€” Fine-tuned Llama 3.2 on Azure AI Foundry. "
+        "RAG pipeline: hybrid retrieval (Layer 3) â†’ Jinja2 prompt â†’ "
+        "ChatCompletions â†’ structured answer with citations."
     ),
     version="0.1.0",
     lifespan=lifespan,
@@ -38,3 +42,6 @@ app = FastAPI(
 
 add_observability_middleware(app, "llm-engine")
 app.include_router(router)
+
+from prometheus_client import make_asgi_app as _make_metrics
+app.mount("/metrics", _make_metrics())

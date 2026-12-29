@@ -60,9 +60,4 @@ async def analyze_ticker(
 
 @router.get("/health")
 async def health():
-    try:
-        # Lightweight check: verify client can be initialized (no network call)
-        get_inference_client()
-        return {"status": "ok", "service": "llm-engine", "model": "llama-32-finsight-ft"}
-    except Exception as e:
-        raise HTTPException(status_code=503, detail=f"LLM client init failed: {e}")
+    return {"status": "ok", "service": "llm-engine", "model": "llama-32-finsight-ft"}

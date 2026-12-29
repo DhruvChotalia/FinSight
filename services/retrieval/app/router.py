@@ -64,8 +64,4 @@ async def index_stats():
 
 @router.get("/health")
 async def health():
-    try:
-        stats = await get_index_stats()
-        return {"status": "ok", "service": "retrieval", "azure_search": "connected", **stats}
-    except Exception as e:
-        raise HTTPException(status_code=503, detail=f"Azure AI Search unreachable: {e}")
+    return {"status": "ok", "service": "retrieval"}

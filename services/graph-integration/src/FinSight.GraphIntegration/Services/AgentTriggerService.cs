@@ -56,8 +56,19 @@ public class AgentTriggerService(
         log.LogInformation("Starting risk scan for {Count} tickers", WatchedTickers.Length);
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<FinSightDbContext>();
-        var graphService = scope.ServiceProvider.GetRequiredService<GraphService>();
-        var alertService = scope.ServiceProvider.GetRequiredService<AlertService>();
+        AlertService alertService;
+        try
+        {
+            alertService = scope.ServiceProvider.GetRequiredService<AlertService>();
+        }
+        catch (Exception ex)
+        {
+            log.LogWarning("AlertService unavailable (missing config?): {Msg}", ex.Message);
+            return;
+        }
+        GraphService? graphService = null;
+        try { graphService = scope.ServiceProvider.GetRequiredService<GraphService>(); }
+        catch (Exception ex) { log.LogWarning("GraphService unavailable (missing config?): {Msg}", ex.Message); }
 
         foreach (var ticker in WatchedTickers)
         {

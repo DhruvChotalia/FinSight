@@ -1,4 +1,4 @@
-import logging
+﻿import logging
 import os
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
@@ -10,8 +10,12 @@ logging.basicConfig(
 )
 log = logging.getLogger(__name__)
 
-from services.observability.telemetry import setup_telemetry
-from services.observability.middleware import add_observability_middleware
+try:
+    from services.observability.telemetry import setup_telemetry
+    from services.observability.middleware import add_observability_middleware
+except ImportError:
+    def setup_telemetry(name): pass
+    def add_observability_middleware(app, name): pass
 setup_telemetry("agent-orchestrator")
 
 
@@ -28,7 +32,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="FinSight Agent Orchestrator",
     description=(
-        "Layer 5 — Semantic Kernel + MCP multi-agent orchestration. "
+        "Layer 5 â€” Semantic Kernel + MCP multi-agent orchestration. "
         "GPT-4o planner with FunctionChoiceBehavior.Auto dynamically selects from "
         "Graph (Neo4j), Retrieval (Azure AI Search), and Analysis (Llama 3.2) plugins. "
         "MCP server exposes all tools to external agents."
@@ -39,3 +43,6 @@ app = FastAPI(
 
 add_observability_middleware(app, "agent-orchestrator")
 app.include_router(router)
+
+from prometheus_client import make_asgi_app as _make_metrics
+app.mount("/metrics", _make_metrics())

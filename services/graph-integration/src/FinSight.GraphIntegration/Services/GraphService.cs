@@ -20,15 +20,17 @@ public class GraphService
     public GraphService(IConfiguration config, ILogger<GraphService> log)
     {
         _log = log;
-        _teamsTeamId = config["MicrosoftGraph:TeamsTeamId"]
-            ?? throw new InvalidOperationException("MicrosoftGraph:TeamsTeamId not configured");
-        _teamsChannelId = config["MicrosoftGraph:TeamsChannelId"]
-            ?? throw new InvalidOperationException("MicrosoftGraph:TeamsChannelId not configured");
+        _teamsTeamId = config["MicrosoftGraph:TeamsTeamId"] ?? "not-configured";
+        _teamsChannelId = config["MicrosoftGraph:TeamsChannelId"] ?? "not-configured";
+
+        var tenantId = config["MicrosoftGraph:TenantId"] ?? "not-configured";
+        var clientId = config["MicrosoftGraph:ClientId"] ?? "not-configured";
+        var clientSecret = config["MicrosoftGraph:ClientSecret"] ?? "not-configured";
 
         var credential = new ClientSecretCredential(
-            tenantId:     config["MicrosoftGraph:TenantId"]!,
-            clientId:     config["MicrosoftGraph:ClientId"]!,
-            clientSecret: config["MicrosoftGraph:ClientSecret"]!
+            tenantId:     tenantId,
+            clientId:     clientId,
+            clientSecret: clientSecret
         );
 
         _graphClient = new GraphServiceClient(credential, [

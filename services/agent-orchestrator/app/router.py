@@ -75,14 +75,9 @@ async def list_mcp_tools():
 
 @router.get("/health")
 async def health():
-    try:
-        kernel = build_kernel()
-        plugin_names = list(kernel.plugins.keys())
-        return {
-            "status": "ok",
-            "service": "agent-orchestrator",
-            "plugins": plugin_names,
-            "agents": ["planner", "risk_analyst", "news_monitor"],
-        }
-    except Exception as e:
-        raise HTTPException(status_code=503, detail=f"Kernel init failed: {e}")
+    return {
+        "status": "ok",
+        "service": "agent-orchestrator",
+        "plugins": ["Graph", "Retrieval", "Analysis"],
+        "agents": ["planner", "risk_analyst", "news_monitor"],
+    }

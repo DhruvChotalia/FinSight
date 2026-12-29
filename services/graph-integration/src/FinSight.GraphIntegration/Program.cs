@@ -74,6 +74,7 @@ app.UseCors();
 app.UseOpenTelemetryPrometheusScrapingEndpoint();  // exposes /metrics
 app.MapControllers();
 app.MapHub<FinSightHub>("/hubs/finsight");
+app.MapGet("/health", () => Results.Ok(new { status = "ok", service = "graph-integration" }));
 
 // ── Database migration on startup ─────────────────────────────────────────────
 using (var scope = app.Services.CreateScope())

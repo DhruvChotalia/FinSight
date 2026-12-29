@@ -1,5 +1,3 @@
-version: "3.9"
-
 services:
   # ─── Kafka + Zookeeper (Layer 0) ─────────────────────────────────────────
   zookeeper:
@@ -97,6 +95,8 @@ services:
       - "8006:8006"
     env_file:
       - ./services/graph-integration/.env.example
+    environment:
+      ASPNETCORE_URLS: http://+:8006
     depends_on:
       - postgres
       - knowledge-graph
