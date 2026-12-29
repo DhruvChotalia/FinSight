@@ -23,8 +23,9 @@ receivers:
   - name: default
     email_configs:
       - to: "oncall@yourdomain.com"
-        subject: '[FinSight] {{ .Status | toUpper }} — {{ .CommonLabels.alertname }}'
-        body: |
+        headers:
+          Subject: '[FinSight] {{ .Status | toUpper }} — {{ .CommonLabels.alertname }}'
+        text: |
           {{ range .Alerts }}
           Alert: {{ .Labels.alertname }}
           Severity: {{ .Labels.severity }}
@@ -40,7 +41,8 @@ receivers:
   - name: warning-channel
     email_configs:
       - to: "platform-team@yourdomain.com"
-        subject: '[FinSight WARNING] {{ .CommonLabels.alertname }}'
+        headers:
+          Subject: '[FinSight WARNING] {{ .CommonLabels.alertname }}'
 
 inhibit_rules:
   - source_match:

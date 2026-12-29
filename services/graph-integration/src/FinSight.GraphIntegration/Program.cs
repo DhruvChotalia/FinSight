@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 using OpenTelemetry.Metrics;
@@ -15,9 +16,12 @@ builder.Configuration
 
 // ── Services ──────────────────────────────────────────────────────────────────
 
-// PostgreSQL via EF Core
-builder.Services.AddDbContext<FinSightDbContext>(options =>
-    options.UseNpgsql(builder.Configuration.GetConnectionString("Postgres")));
+// PostgreSQL via EF Core. Npgsql 8 needs dynamic JSON switched on explicitly to
+// read and write the List<string> properties stored as jsonb.
+var postgres = new NpgsqlDataSourceBuilder(builder.Configuration.GetConnectionString("Postgres"))
+    .EnableDynamicJson()
+    .Build();
+builder.Services.AddDbContext<FinSightDbContext>(options => options.UseNpgsql(postgres));
 
 // Microsoft Graph + application services
 builder.Services.AddSingleton<GraphService>();
@@ -51,6 +55,7 @@ builder.Services.AddOpenTelemetry()
     .WithMetrics(m => m
         .AddAspNetCoreInstrumentation()
         .AddHttpClientInstrumentation()
+        .AddMeter(AlertMetrics.MeterName)
         .AddPrometheusExporter());
 
 // CORS for React dashboard on port 3000
@@ -82,5 +87,9 @@ using (var scope = app.Services.CreateScope())
     var db = scope.ServiceProvider.GetRequiredService<FinSightDbContext>();
     await db.Database.MigrateAsync();
 }
+
+// Export the alert counters from startup so rate() sees the first real increment.
+AlertMetrics.Generated.Add(0);
+AlertMetrics.TeamsSent.Add(0);
 
 app.Run();

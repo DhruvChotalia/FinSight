@@ -80,7 +80,7 @@ public class AgentTriggerService(
     private async Task ProcessTickerAsync(
         string ticker,
         FinSightDbContext db,
-        GraphService graphService,
+        GraphService? graphService,
         AlertService alertService,
         CancellationToken ct)
     {
@@ -126,13 +126,14 @@ public class AgentTriggerService(
         // Persist to PostgreSQL
         db.RiskAlerts.Add(alert);
         await db.SaveChangesAsync(ct);
+        AlertMetrics.Generated.Add(1);
 
         // Push real-time to React dashboard via SignalR
         await hubContext.Clients.All.SendAsync("RiskAlertReceived", alert, ct);
         log.LogInformation("SignalR push: RiskAlertReceived for {Ticker} score={Score}", ticker, riskScore);
 
-        // Post to Teams for critical alerts
-        if (riskScore >= 7.0)
+        // Post to Teams for critical alerts, when Microsoft Graph is configured
+        if (riskScore >= 7.0 && graphService is { IsConfigured: true })
         {
             await graphService.PostTeamsAlertAsync(alert, ct);
             alert.TeamsNotified = true;

@@ -79,6 +79,8 @@ services:
     container_name: finsight-knowledge-graph
     ports:
       - "8002:8002"
+    volumes:
+      - ./services/observability:/app/services/observability:ro
     env_file:
       - ./services/knowledge-graph/.env.example
     depends_on:
@@ -111,6 +113,8 @@ services:
     container_name: finsight-agent-orchestrator
     ports:
       - "8005:8005"
+    volumes:
+      - ./services/observability:/app/services/observability:ro
     env_file:
       - ./services/agent-orchestrator/.env.example
     depends_on:
@@ -127,6 +131,8 @@ services:
     container_name: finsight-llm-engine
     ports:
       - "8004:8004"
+    volumes:
+      - ./services/observability:/app/services/observability:ro
     env_file:
       - ./services/llm-engine/.env.example
     depends_on:
@@ -142,6 +148,8 @@ services:
     container_name: finsight-retrieval
     ports:
       - "8003:8003"
+    volumes:
+      - ./services/observability:/app/services/observability:ro
     env_file:
       - ./services/retrieval/.env.example
     restart: unless-stopped
@@ -154,6 +162,8 @@ services:
     container_name: finsight-nlp-pipeline
     ports:
       - "8001:8001"
+    volumes:
+      - ./services/observability:/app/services/observability:ro
     env_file:
       - ./services/nlp-pipeline/.env.example
     depends_on:
@@ -168,6 +178,8 @@ services:
     container_name: finsight-gateway
     ports:
       - "8000:8000"
+    volumes:
+      - ./services/observability:/app/services/observability:ro
     environment:
       NLP_URL: http://nlp-pipeline:8001
       GRAPH_URL: http://knowledge-graph:8002

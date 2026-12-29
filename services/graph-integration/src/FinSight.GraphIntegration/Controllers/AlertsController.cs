@@ -46,8 +46,10 @@ public class AlertsController(
             .Group($"ticker-{alert.Ticker}")
             .SendAsync("RiskAlertReceived", alert);
 
+        AlertMetrics.Generated.Add(1);
+
         // Post to Teams if critical
-        if (alert.RiskScore >= 7.0)
+        if (alert.RiskScore >= 7.0 && graphService.IsConfigured)
         {
             await graphService.PostTeamsAlertAsync(alert);
             alert.TeamsNotified = true;
@@ -70,7 +72,7 @@ public class AlertsController(
 
         await hubContext.Clients.All.SendAsync("AgentAnalysisComplete", saved);
 
-        if (result.Ticker is not null)
+        if (result.Ticker is not null && graphService.IsConfigured)
         {
             await graphService.PostAnalysisResultAsync(result);
         }

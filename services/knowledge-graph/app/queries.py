@@ -2,21 +2,29 @@ import logging
 from neo4j import AsyncDriver
 from .models import RiskProfile, CompanyConnection, GraphStats, ShortestPath, CommunityClusters
 
+from .instrumentation import set_risk_score, timed_query
+
 log = logging.getLogger(__name__)
 
+# The seed script (HAS_RISK, REGULATED_BY, RiskFactor.description) and the NLP
+# ingestion path (HAS_RISK_FACTOR, MENTIONED_WITH_REGULATOR, RiskFactor.name)
+# use different names for the same facts, so every query accepts both.
 
+
+@timed_query("risk_profile")
 async def get_risk_profile(driver: AsyncDriver, ticker: str) -> RiskProfile | None:
     """Full risk profile for a company: risk factors, regulators, executives, document count, risk score."""
     async with driver.session() as session:
         result = await session.run(
             """
             MATCH (c:Company {ticker: $ticker})
-            OPTIONAL MATCH (c)-[:HAS_RISK_FACTOR]->(r:RiskFactor)
-            OPTIONAL MATCH (c)-[:MENTIONED_WITH_REGULATOR]->(reg:Regulator)
+            OPTIONAL MATCH (c)-[:HAS_RISK|HAS_RISK_FACTOR]->(r:RiskFactor)
+            OPTIONAL MATCH (c)-[:REGULATED_BY|MENTIONED_WITH_REGULATOR]->(reg:Regulator)
             OPTIONAL MATCH (p:Person)-[:ASSOCIATED_WITH]->(c)
             OPTIONAL MATCH (d:Document)-[:MENTIONS_COMPANY]->(c)
             RETURN c.name AS name,
-                   collect(DISTINCT r.name)   AS riskFactors,
+                   c.risk_score AS curatedScore,
+                   collect(DISTINCT coalesce(r.name, r.description)) AS riskFactors,
                    collect(DISTINCT reg.name) AS regulators,
                    collect(DISTINCT p.normalizedName) AS persons,
                    count(DISTINCT d) AS docCount
@@ -27,7 +35,13 @@ async def get_risk_profile(driver: AsyncDriver, ticker: str) -> RiskProfile | No
         if not row or not row["name"]:
             return None
 
-        risk_score = min(10.0, len(row["riskFactors"]) * 1.5 + len(row["regulators"]) * 2.0)
+        # Prefer the curated 0-100 score; derive one only for companies without it.
+        if row["curatedScore"] is not None:
+            risk_score = min(10.0, row["curatedScore"] / 10)
+        else:
+            risk_score = min(10.0, len(row["riskFactors"]) * 1.5 + len(row["regulators"]) * 2.0)
+        risk_score = round(risk_score, 2)
+        set_risk_score(ticker, risk_score)
         return RiskProfile(
             ticker=ticker,
             companyName=row["name"],
@@ -35,21 +49,22 @@ async def get_risk_profile(driver: AsyncDriver, ticker: str) -> RiskProfile | No
             regulatoryExposures=row["regulators"],
             associatedPersons=row["persons"],
             documentCount=row["docCount"],
-            riskScore=round(risk_score, 2),
+            riskScore=risk_score,
         )
 
 
+@timed_query("company_connections")
 async def get_company_connections(driver: AsyncDriver, ticker: str) -> list[CompanyConnection]:
     """Companies that share risk factors with the given company — closest risk neighbors."""
     async with driver.session() as session:
         result = await session.run(
             """
-            MATCH (c:Company {ticker: $ticker})-[:HAS_RISK_FACTOR]->(r:RiskFactor)
-                  <-[:HAS_RISK_FACTOR]-(other:Company)
+            MATCH (c:Company {ticker: $ticker})-[:HAS_RISK|HAS_RISK_FACTOR]->(r:RiskFactor)
+                  <-[:HAS_RISK|HAS_RISK_FACTOR]-(other:Company)
             WHERE other.ticker <> $ticker
             RETURN other.ticker AS ticker,
                    other.name   AS name,
-                   collect(DISTINCT r.name) AS sharedRisks,
+                   collect(DISTINCT coalesce(r.name, r.description)) AS sharedRisks,
                    count(r) AS strength
             ORDER BY strength DESC
             LIMIT 10
@@ -68,6 +83,7 @@ async def get_company_connections(driver: AsyncDriver, ticker: str) -> list[Comp
         ]
 
 
+@timed_query("graph_stats")
 async def get_graph_stats(driver: AsyncDriver) -> GraphStats:
     """High-level graph statistics."""
     async with driver.session() as session:
@@ -93,6 +109,7 @@ async def get_graph_stats(driver: AsyncDriver) -> GraphStats:
         )
 
 
+@timed_query("shortest_path")
 async def get_shortest_path(driver: AsyncDriver, source_ticker: str, target_ticker: str) -> ShortestPath | None:
     """Shortest relationship path between two companies through the knowledge graph."""
     async with driver.session() as session:
@@ -128,13 +145,14 @@ async def get_shortest_path(driver: AsyncDriver, source_ticker: str, target_tick
         )
 
 
+@timed_query("top_risk_companies")
 async def get_top_risk_companies(driver: AsyncDriver, risk_factor: str, limit: int = 10) -> list[dict]:
     """All companies exposed to a given risk factor, ranked by relationship weight."""
     async with driver.session() as session:
         result = await session.run(
             """
-            MATCH (c:Company)-[r:HAS_RISK_FACTOR]->(rf:RiskFactor)
-            WHERE toLower(rf.name) CONTAINS toLower($riskFactor)
+            MATCH (c:Company)-[r:HAS_RISK|HAS_RISK_FACTOR]->(rf:RiskFactor)
+            WHERE toLower(coalesce(rf.name, rf.description)) CONTAINS toLower($riskFactor)
             RETURN c.ticker AS ticker, c.name AS name,
                    c.sector AS sector, r.weight AS exposureWeight
             ORDER BY exposureWeight DESC
@@ -146,6 +164,7 @@ async def get_top_risk_companies(driver: AsyncDriver, risk_factor: str, limit: i
         return await result.data()
 
 
+@timed_query("community_clusters")
 async def get_community_clusters(driver: AsyncDriver) -> CommunityClusters:
     """
     Louvain community detection via GDS — groups companies by shared risk exposure.
@@ -159,7 +178,7 @@ async def get_community_clusters(driver: AsyncDriver) -> CommunityClusters:
                 CALL gds.graph.project.cypher(
                     'riskGraph',
                     'MATCH (c:Company) RETURN id(c) AS id',
-                    'MATCH (c1:Company)-[:HAS_RISK_FACTOR]->(r:RiskFactor)<-[:HAS_RISK_FACTOR]-(c2:Company)
+                    'MATCH (c1:Company)-[:HAS_RISK|HAS_RISK_FACTOR]->(r:RiskFactor)<-[:HAS_RISK|HAS_RISK_FACTOR]-(c2:Company)
                      RETURN id(c1) AS source, id(c2) AS target, count(r) AS weight'
                 ) YIELD graphName
                 """
@@ -186,8 +205,8 @@ async def get_community_clusters(driver: AsyncDriver) -> CommunityClusters:
             log.warning("GDS not available — falling back to manual risk clustering")
             result = await session.run(
                 """
-                MATCH (c:Company)-[:HAS_RISK_FACTOR]->(r:RiskFactor)
-                RETURN r.name AS riskFactor, collect(DISTINCT c.ticker) AS companies
+                MATCH (c:Company)-[:HAS_RISK|HAS_RISK_FACTOR]->(r:RiskFactor)
+                RETURN coalesce(r.name, r.description) AS riskFactor, collect(DISTINCT c.ticker) AS companies
                 ORDER BY size(companies) DESC
                 LIMIT 10
                 """
@@ -201,6 +220,7 @@ async def get_community_clusters(driver: AsyncDriver) -> CommunityClusters:
         return CommunityClusters(clusters=clusters, totalClusters=len(clusters))
 
 
+@timed_query("fulltext_search")
 async def fulltext_search(driver: AsyncDriver, query: str, limit: int = 20) -> list[dict]:
     """Full-text search across companies and risk factors."""
     async with driver.session() as session:

@@ -14,8 +14,17 @@ import httpx
 from fastapi import FastAPI, Request, Response, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 logger = logging.getLogger("gateway")
+
+try:
+    from services.observability.telemetry import setup_telemetry
+    from services.observability.middleware import add_observability_middleware
+except ImportError:
+    def setup_telemetry(name): pass
+    def add_observability_middleware(app, name): pass
+setup_telemetry("gateway")
 
 # ---------------------------------------------------------------------------
 # Service registry
@@ -29,19 +38,30 @@ SERVICES = {
     "integration":  os.getenv("INTEGRATION_URL",   "http://graph-integration:8006"),
 }
 
-# Route prefix → service key
+# Public route prefix → (service key, upstream prefix). First match wins, so
+# more specific prefixes must come before the general ones.
 ROUTES = {
-    "/graph/":        "graph",
-    "/search":        "retrieval",
-    "/index":         "retrieval",
-    "/ask":           "llm",
-    "/summarize":     "llm",
-    "/analyze/":      "llm",
-    "/orchestrate":   "orchestrator",
-    "/mcp":           "orchestrator",
-    "/alerts":        "integration",
-    "/earnings":      "integration",
-    "/process":       "nlp",
+    "/graph/company/":     ("graph",        "/company/"),
+    "/graph/risk-factor/": ("graph",        "/risk-factor/"),
+    "/graph/":             ("graph",        "/graph/"),
+    "/retrieval/":         ("retrieval",    "/"),
+    "/search":             ("retrieval",    "/search"),
+    "/index":              ("retrieval",    "/index"),
+    "/llm/":               ("llm",          "/"),
+    "/ask":                ("llm",          "/ask"),
+    "/summarize":          ("llm",          "/summarize"),
+    "/analyze/":           ("llm",          "/analyze/"),
+    "/orchestrate":        ("orchestrator", "/orchestrate"),
+    "/mcp":                ("orchestrator", "/mcp"),
+    "/alerts":             ("integration",  "/api/alerts"),
+    "/earnings":           ("integration",  "/api/earnings"),
+    "/process":            ("nlp",          "/process"),
+}
+
+# httpx has already decoded the upstream body, so its framing headers no longer
+# describe what we send; Response() computes a fresh content-length.
+_DROP_RESPONSE_HEADERS = {
+    "connection", "content-encoding", "content-length", "keep-alive", "transfer-encoding",
 }
 
 _client: Optional[httpx.AsyncClient] = None
@@ -66,11 +86,22 @@ app.add_middleware(
 )
 
 
-def _resolve_service(path: str) -> Optional[str]:
-    for prefix, svc in ROUTES.items():
+add_observability_middleware(app, "gateway")
+
+
+def _resolve_url(path: str) -> Optional[str]:
+    """Map a public gateway path to the full upstream URL."""
+    for prefix, (svc, upstream_prefix) in ROUTES.items():
         if path.startswith(prefix):
-            return SERVICES[svc]
+            return f"{SERVICES[svc]}{upstream_prefix}{path[len(prefix):]}"
     return None
+
+
+# An explicit route rather than app.mount(): the catch-all proxy below would
+# otherwise answer /metrics before the mount's trailing-slash redirect applies.
+@app.get("/metrics", include_in_schema=False)
+async def prometheus_metrics():
+    return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
 
 @app.get("/health")
@@ -99,11 +130,10 @@ async def health():
 
 @app.api_route("/{path:path}", methods=["GET", "POST", "PUT", "DELETE", "PATCH"])
 async def proxy(request: Request, path: str):
-    target_base = _resolve_service(f"/{path}")
-    if target_base is None:
+    url = _resolve_url(f"/{path}")
+    if url is None:
         raise HTTPException(status_code=404, detail=f"No service handles /{path}")
 
-    url = f"{target_base}/{path}"
     if request.url.query:
         url += f"?{request.url.query}"
 
@@ -129,6 +159,6 @@ async def proxy(request: Request, path: str):
     return Response(
         content=resp.content,
         status_code=resp.status_code,
-        headers=dict(resp.headers),
+        headers={k: v for k, v in resp.headers.items() if k.lower() not in _DROP_RESPONSE_HEADERS},
         media_type=resp.headers.get("content-type"),
     )

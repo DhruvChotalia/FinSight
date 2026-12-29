@@ -10,6 +10,7 @@ from typing import Callable
 
 from fastapi import Request, Response
 from opentelemetry import trace
+from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 
 logger = logging.getLogger("finsight.access")
 
@@ -62,9 +63,12 @@ class StructuredLoggingMiddleware:
 
 
 def add_observability_middleware(app, service_name: str) -> None:
-    """Attach structured logging middleware to a FastAPI app."""
+    """Attach structured logging and OTEL HTTP traces/metrics to a FastAPI app."""
     from starlette.middleware.base import BaseHTTPMiddleware
     app.add_middleware(BaseHTTPMiddleware, dispatch=_make_dispatch(service_name))
+    # The global FastAPIInstrumentor().instrument() only patches fastapi.FastAPI,
+    # which misses services that did `from fastapi import FastAPI` beforehand.
+    FastAPIInstrumentor.instrument_app(app, excluded_urls="/metrics,/health")
 
 
 def _make_dispatch(service_name: str) -> Callable:

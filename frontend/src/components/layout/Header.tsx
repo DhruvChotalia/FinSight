@@ -3,7 +3,6 @@ import { Search, Wifi } from 'lucide-react'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { fetchGraphStats } from '@/lib/api'
-import { format } from 'date-fns'
 
 export function Header() {
   const navigate = useNavigate()
@@ -57,7 +56,7 @@ export function Header() {
 
         {/* Clock */}
         <span className="hidden md:block text-2xs font-mono text-text-muted tabular-nums">
-          {format(now, 'HH:mm:ss')} UTC
+          {now.toISOString().slice(11, 19)} UTC
         </span>
       </div>
     </header>

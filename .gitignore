@@ -48,6 +48,8 @@ credentials.json
 
 # Data
 data/
+# C# source folder, not data (the rule above matches it on Windows)
+!services/graph-integration/src/FinSight.GraphIntegration/Data/
 *.csv
 *.parquet
 *.jsonl

@@ -1,5 +1,6 @@
 import logging
 from neo4j import AsyncDriver
+from .instrumentation import graph_nodes_created
 from .models import ProcessedDocument, ExtractedEntity, EntityRelation
 
 log = logging.getLogger(__name__)
@@ -83,6 +84,7 @@ async def ingest_document(driver: AsyncDriver, doc: ProcessedDocument) -> dict:
         "Ingested eventId=%s — %d entity nodes, %d relationships",
         doc.eventId, nodes_created, rels_created,
     )
+    graph_nodes_created.add(nodes_created)
     return {"eventId": doc.eventId, "nodesUpserted": nodes_created, "relsUpserted": rels_created}
 
 

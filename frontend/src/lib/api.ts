@@ -109,4 +109,9 @@ export const fetchAlerts = (params?: { hours?: number; ticker?: string }) =>
   api.get<RiskAlert[]>('/alerts', { params }).then(r => r.data)
 
 export const fetchIndexStats = () =>
-  api.get<{ indexName: string; chunkCount: number }>('/retrieval/index/stats').then(r => r.data)
+  api.get<{ indexName: string; chunkCount: number; status: 'ok' | 'not_configured' }>(
+    '/retrieval/index/stats'
+  ).then(r => r.data)
+
+export const fetchHealth = () =>
+  api.get<{ status: string; services: Record<string, string> }>('/health').then(r => r.data)

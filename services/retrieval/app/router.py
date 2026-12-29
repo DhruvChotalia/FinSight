@@ -1,6 +1,9 @@
 import logging
+import time
+from azure.core.exceptions import AzureError
 from fastapi import APIRouter, HTTPException, Query
 from .models import ProcessedDocument, SearchResponse
+from .instrumentation import search_duration, search_requests
 from .indexer import index_document, delete_document
 from .retriever import hybrid_search, vector_search, keyword_search, get_index_stats
 
@@ -37,12 +40,14 @@ async def search(
     mode: str = Query(default="hybrid", description="Search mode: hybrid | vector | keyword"),
     semantic: bool = Query(default=True, description="Enable Azure semantic reranking (hybrid mode only)"),
 ):
+    search_requests.add(1, {"mode": mode})
+    start = time.perf_counter()
     if mode == "vector":
-        return await vector_search(q, top=top, ticker=ticker, source_type=source_type)
+        response = await vector_search(q, top=top, ticker=ticker, source_type=source_type)
     elif mode == "keyword":
-        return await keyword_search(q, top=top, ticker=ticker, source_type=source_type)
+        response = await keyword_search(q, top=top, ticker=ticker, source_type=source_type)
     else:
-        return await hybrid_search(
+        response = await hybrid_search(
             q,
             top=top,
             ticker=ticker,
@@ -51,13 +56,20 @@ async def search(
             date_to=date_to,
             semantic=semantic,
         )
+    # Successful round trips only: a failed call says nothing about search latency.
+    search_duration.record((time.perf_counter() - start) * 1000, {"mode": mode})
+    return response
 
 
 # ── Index management ──────────────────────────────────────────────────────────
 
 @router.get("/index/stats")
 async def index_stats():
-    return await get_index_stats()
+    try:
+        return await get_index_stats()
+    except AzureError as e:
+        log.warning("Azure AI Search unavailable for index stats: %s", e)
+        raise HTTPException(status_code=503, detail="Azure AI Search is unavailable")
 
 
 # ── Health ────────────────────────────────────────────────────────────────────

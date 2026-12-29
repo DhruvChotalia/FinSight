@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from .models import ProcessedDocument, DocumentChunk
 from .chunker import build_chunks
 from .embeddings import embed_texts
+from .instrumentation import chunks_indexed
 from .search_client import get_search_client
 
 log = logging.getLogger(__name__)
@@ -71,6 +72,7 @@ async def index_document(doc: ProcessedDocument, max_tokens: int = 400, overlap_
             log.warning("Batch upload: %d succeeded, %d failed for eventId=%s", succeeded, failed, doc.eventId)
         total_uploaded += succeeded
 
+    chunks_indexed.add(total_uploaded)
     log.info("Indexed %d/%d chunks for eventId=%s", total_uploaded, len(chunks), doc.eventId)
     return {
         "eventId": doc.eventId,

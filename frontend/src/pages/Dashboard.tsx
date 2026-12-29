@@ -3,7 +3,9 @@ import { Link } from 'react-router-dom'
 import { Activity, Database, FileText, TrendingUp, ArrowRight } from 'lucide-react'
 import { ResponsiveContainer,
          AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts'
-import { fetchGraphStats, fetchAlerts, fetchIndexStats, fetchRiskProfile } from '@/lib/api'
+import { format, isSameDay, subDays } from 'date-fns'
+import { fetchGraphStats, fetchAlerts, fetchHealth, fetchIndexStats, fetchRiskProfile } from '@/lib/api'
+import type { RiskAlert } from '@/lib/api'
 import { AlertFeed } from '@/components/ui/AlertFeed'
 import { RiskScoreGauge } from '@/components/ui/RiskScoreGauge'
 import { useSignalR } from '@/hooks/useSignalR'
@@ -26,7 +28,7 @@ function StatCard({ icon: Icon, label, value, sub, color = 'text-text-accent' }:
 }
 
 function RiskCompanyCard({ ticker }: { ticker: string }) {
-  const { data } = useQuery({
+  const { data, isError } = useQuery({
     queryKey: ['risk-profile', ticker],
     queryFn: () => fetchRiskProfile(ticker),
     retry: false,
@@ -53,6 +55,8 @@ function RiskCompanyCard({ ticker }: { ticker: string }) {
             ))}
           </div>
         </>
+      ) : isError ? (
+        <div className="h-16 flex items-center justify-center text-2xs text-text-muted">Unavailable</div>
       ) : (
         <div className="h-16 flex items-center justify-center">
           <div className="w-5 h-5 border-2 border-brand border-t-transparent rounded-full animate-spin" />
@@ -62,22 +66,38 @@ function RiskCompanyCard({ ticker }: { ticker: string }) {
   )
 }
 
-// Sparkline-style activity data (last 7 periods)
-const ACTIVITY_DATA = [
-  { t: 'Mon', alerts: 2, docs: 14 },
-  { t: 'Tue', alerts: 5, docs: 22 },
-  { t: 'Wed', alerts: 1, docs: 18 },
-  { t: 'Thu', alerts: 8, docs: 31 },
-  { t: 'Fri', alerts: 3, docs: 25 },
-  { t: 'Sat', alerts: 1, docs: 9  },
-  { t: 'Sun', alerts: 4, docs: 17 },
-]
+/** Alerts per calendar day for the last 7 days, oldest first. */
+function alertsPerDay(alerts: RiskAlert[]) {
+  const today = new Date()
+  return Array.from({ length: 7 }, (_, i) => {
+    const day = subDays(today, 6 - i)
+    return { t: format(day, 'EEE'), alerts: alerts.filter(a => isSameDay(new Date(a.detectedAt), day)).length }
+  })
+}
+
+function SystemStatus() {
+  const { data, isError } = useQuery({ queryKey: ['health'], queryFn: fetchHealth, refetchInterval: 60_000 })
+  const down = Object.values(data?.services ?? {}).filter(s => s !== 'ok').length
+  const ok = data !== undefined && down === 0
+  const label = isError ? 'STATUS UNAVAILABLE'
+    : !data ? 'CHECKING SERVICES'
+    : ok ? 'ALL SYSTEMS OPERATIONAL'
+    : `${down} SERVICE${down > 1 ? 'S' : ''} DEGRADED`
+
+  return (
+    <div className={`flex items-center gap-2 text-2xs font-mono ${ok ? 'text-risk-low' : 'text-risk-elevated'}`}>
+      <span className={`w-1.5 h-1.5 rounded-full animate-pulse-slow ${ok ? 'bg-risk-low' : 'bg-risk-elevated'}`} />
+      {label}
+    </div>
+  )
+}
 
 export default function Dashboard() {
   useSignalR()
 
   const { data: stats  } = useQuery({ queryKey: ['graph-stats'],  queryFn: fetchGraphStats, refetchInterval: 60_000 })
   const { data: alerts } = useQuery({ queryKey: ['alerts'],       queryFn: () => fetchAlerts({ hours: 24 }) })
+  const { data: weekAlerts } = useQuery({ queryKey: ['alerts', 'week'], queryFn: () => fetchAlerts({ hours: 168 }) })
   const { data: index  } = useQuery({ queryKey: ['index-stats'],  queryFn: fetchIndexStats })
 
   return (
@@ -89,16 +109,13 @@ export default function Dashboard() {
           <h1 className="text-lg font-semibold text-text-primary">Platform Overview</h1>
           <p className="text-xs text-text-muted mt-0.5">Real-time financial intelligence across all monitored entities</p>
         </div>
-        <div className="flex items-center gap-2 text-2xs font-mono text-risk-low">
-          <span className="w-1.5 h-1.5 rounded-full bg-risk-low animate-pulse-slow" />
-          ALL SYSTEMS OPERATIONAL
-        </div>
+        <SystemStatus />
       </div>
 
       {/* KPI strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <StatCard icon={Activity}   label="Knowledge Graph Nodes"  value={stats?.totalNodes ?? '—'}          sub={`${stats?.totalRelationships?.toLocaleString() ?? 0} relationships`} />
-        <StatCard icon={Database}   label="Indexed Chunks"         value={index?.chunkCount ?? '—'}          sub="Azure AI Search" />
+        <StatCard icon={Database}   label="Indexed Chunks"         value={index?.chunkCount ?? '—'}          sub={index?.status === 'not_configured' ? 'Azure AI Search not connected' : 'Azure AI Search'} />
         <StatCard icon={FileText}   label="Companies Tracked"      value={stats?.companyCount ?? '—'}        sub={`${stats?.riskFactorCount ?? 0} risk factors mapped`} />
         <StatCard icon={TrendingUp} label="Alerts (24h)"           value={alerts?.length ?? 0}               sub="live from agent scan" color="text-risk-critical" />
       </div>
@@ -116,28 +133,23 @@ export default function Dashboard() {
           {/* Activity chart */}
           <div className="panel p-4">
             <h2 className="text-xs font-semibold text-text-secondary uppercase tracking-widest mb-4">
-              7-Day Activity
+              7-Day Alert Activity
             </h2>
             <ResponsiveContainer width="100%" height={160}>
-              <AreaChart data={ACTIVITY_DATA} margin={{ top: 0, right: 0, bottom: 0, left: -20 }}>
+              <AreaChart data={alertsPerDay(weekAlerts ?? [])} margin={{ top: 0, right: 0, bottom: 0, left: -20 }}>
                 <defs>
                   <linearGradient id="alertGrad" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%"  stopColor="#ef4444" stopOpacity={0.3} />
                     <stop offset="95%" stopColor="#ef4444" stopOpacity={0}   />
                   </linearGradient>
-                  <linearGradient id="docGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%"  stopColor="#2563eb" stopOpacity={0.3} />
-                    <stop offset="95%" stopColor="#2563eb" stopOpacity={0}   />
-                  </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="#1e3a5f" />
                 <XAxis dataKey="t" tick={{ fill: '#475569', fontSize: 11, fontFamily: 'JetBrains Mono' }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fill: '#475569', fontSize: 11, fontFamily: 'JetBrains Mono' }} axisLine={false} tickLine={false} />
+                <YAxis allowDecimals={false} tick={{ fill: '#475569', fontSize: 11, fontFamily: 'JetBrains Mono' }} axisLine={false} tickLine={false} />
                 <Tooltip
                   contentStyle={{ background: '#0d1424', border: '1px solid #1e3a5f', borderRadius: 6, fontSize: 12 }}
                   labelStyle={{ color: '#94a3b8' }}
                 />
-                <Area type="monotone" dataKey="docs"   stroke="#2563eb" strokeWidth={1.5} fill="url(#docGrad)"   name="Documents" />
                 <Area type="monotone" dataKey="alerts" stroke="#ef4444" strokeWidth={1.5} fill="url(#alertGrad)" name="Alerts" />
               </AreaChart>
             </ResponsiveContainer>

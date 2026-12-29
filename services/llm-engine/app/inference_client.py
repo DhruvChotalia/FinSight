@@ -1,8 +1,11 @@
 import logging
 import os
+import time
 from azure.ai.inference.aio import ChatCompletionsClient
 from azure.ai.inference.models import SystemMessage, UserMessage, AssistantMessage
 from azure.core.credentials import AzureKeyCredential
+
+from .instrumentation import llm_duration, llm_requests, llm_tokens_used
 
 log = logging.getLogger(__name__)
 
@@ -35,6 +38,8 @@ async def chat_complete(
 
     log.debug("Calling %s | temp=%.2f | max_tokens=%d", deployment, temperature, max_tokens)
 
+    llm_requests.add(1)
+    start = time.perf_counter()
     response = await client.complete(
         messages=[
             SystemMessage(content=system_prompt),
@@ -45,8 +50,11 @@ async def chat_complete(
         max_tokens=max_tokens,
     )
 
+    llm_duration.record((time.perf_counter() - start) * 1000)
+
     answer = response.choices[0].message.content
     tokens = response.usage.total_tokens if response.usage else None
+    llm_tokens_used.add(tokens or 0)
 
     log.info("LLM response: %d tokens, finish_reason=%s", tokens or 0, response.choices[0].finish_reason)
     return answer, tokens

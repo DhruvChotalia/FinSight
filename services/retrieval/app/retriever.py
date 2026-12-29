@@ -1,10 +1,9 @@
 import logging
-import os
 from azure.search.documents.models import VectorizedQuery
 from azure.search.documents.aio import SearchClient
 from .models import SearchResult, SearchResponse
 from .embeddings import embed_query
-from .search_client import get_search_client
+from .search_client import INDEX_NAME, get_search_client, is_configured
 
 log = logging.getLogger(__name__)
 
@@ -145,9 +144,10 @@ async def keyword_search(
 
 async def get_index_stats() -> dict:
     """Return document count and index name from Azure AI Search."""
+    if not is_configured():
+        # No search service exists yet, so nothing can have been indexed.
+        return {"indexName": INDEX_NAME, "chunkCount": 0, "status": "not_configured"}
+
     client: SearchClient = get_search_client()
     count = await client.get_document_count()
-    return {
-        "indexName": os.getenv("AZURE_SEARCH_INDEX_NAME", "finsight-documents"),
-        "chunkCount": count,
-    }
+    return {"indexName": INDEX_NAME, "chunkCount": count, "status": "ok"}

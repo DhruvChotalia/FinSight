@@ -3,6 +3,7 @@ import os
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from .search_client import ensure_index_exists, close_clients
+from .instrumentation import export_zero_counts
 from .router import router
 
 logging.basicConfig(
@@ -18,6 +19,7 @@ except ImportError:
     def setup_telemetry(name): pass
     def add_observability_middleware(app, name): pass
 setup_telemetry("retrieval")
+export_zero_counts()
 
 
 @asynccontextmanager

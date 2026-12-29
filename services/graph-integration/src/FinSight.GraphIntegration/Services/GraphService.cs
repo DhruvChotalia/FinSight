@@ -12,20 +12,31 @@ namespace FinSight.GraphIntegration.Services;
 /// </summary>
 public class GraphService
 {
+    private const string NotConfigured = "not-configured";
+
     private readonly GraphServiceClient _graphClient;
     private readonly ILogger<GraphService> _log;
     private readonly string _teamsTeamId;
     private readonly string _teamsChannelId;
 
+    /// <summary>False until Microsoft 365 credentials are supplied; callers skip Teams posts.</summary>
+    public bool IsConfigured { get; }
+
     public GraphService(IConfiguration config, ILogger<GraphService> log)
     {
         _log = log;
-        _teamsTeamId = config["MicrosoftGraph:TeamsTeamId"] ?? "not-configured";
-        _teamsChannelId = config["MicrosoftGraph:TeamsChannelId"] ?? "not-configured";
+        // appsettings.json ships these as empty strings, which the credential rejects.
+        string Setting(string key) =>
+            config[$"MicrosoftGraph:{key}"] is { Length: > 0 } value ? value : NotConfigured;
 
-        var tenantId = config["MicrosoftGraph:TenantId"] ?? "not-configured";
-        var clientId = config["MicrosoftGraph:ClientId"] ?? "not-configured";
-        var clientSecret = config["MicrosoftGraph:ClientSecret"] ?? "not-configured";
+        _teamsTeamId = Setting("TeamsTeamId");
+        _teamsChannelId = Setting("TeamsChannelId");
+
+        var tenantId = Setting("TenantId");
+        var clientId = Setting("ClientId");
+        var clientSecret = Setting("ClientSecret");
+        IsConfigured = !new[] { tenantId, clientId, clientSecret, _teamsTeamId, _teamsChannelId }
+            .Contains(NotConfigured);
 
         var credential = new ClientSecretCredential(
             tenantId:     tenantId,
@@ -59,6 +70,7 @@ public class GraphService
             .Messages
             .PostAsync(body, cancellationToken: ct);
 
+        AlertMetrics.TeamsSent.Add(1);
         _log.LogInformation("Teams alert posted: {Ticker} | {AlertType} | score={Score}",
             alert.Ticker, alert.AlertType, alert.RiskScore);
     }

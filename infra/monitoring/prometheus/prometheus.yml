@@ -56,11 +56,8 @@ scrape_configs:
     static_configs:
       - targets: ["kafka-exporter:9308"]
 
-  # ── Neo4j metrics
-  - job_name: neo4j
-    static_configs:
-      - targets: ["neo4j:2004"]
-    metrics_path: /metrics
+  # Neo4j has no scrape target: its Prometheus endpoint is Enterprise-only and we
+  # run Community. Query latency is measured in knowledge-graph instead.
 
   # ── Jaeger self-metrics
   - job_name: jaeger

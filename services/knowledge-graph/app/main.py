@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from .neo4j_client import get_driver, close_driver, verify_connectivity
 from .schema import initialize_schema
+from .instrumentation import export_zero_counts
 from .router import router
 
 logging.basicConfig(
@@ -19,6 +20,7 @@ except ImportError:
     def setup_telemetry(name): pass
     def add_observability_middleware(app, name): pass
 setup_telemetry("knowledge-graph")
+export_zero_counts()
 
 
 @asynccontextmanager

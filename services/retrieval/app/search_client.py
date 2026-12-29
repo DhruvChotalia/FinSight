@@ -27,6 +27,12 @@ INDEX_NAME = os.getenv("AZURE_SEARCH_INDEX_NAME", "finsight-documents")
 VECTOR_DIMENSIONS = 1536  # text-embedding-3-small output dimensions
 
 
+def is_configured() -> bool:
+    """False while the endpoint is unset or still the .env.example placeholder."""
+    endpoint = os.getenv("AZURE_SEARCH_ENDPOINT", "")
+    return bool(endpoint) and "your-search-service" not in endpoint
+
+
 def _credential() -> AzureKeyCredential:
     return AzureKeyCredential(os.environ["AZURE_SEARCH_API_KEY"])
 
