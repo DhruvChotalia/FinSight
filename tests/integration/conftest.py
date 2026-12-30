@@ -131,8 +131,8 @@ def sample_document():
         "url":          None,
         "rawContent":   content,
         "entities": [
-            _entity(content, "Apple Inc",       "ORG"),
-            _entity(content, "AAPL",            "TICKER", "Apple Inc"),
+            _entity(content, "Apple Inc",       "ORG",    "Apple Inc."),
+            _entity(content, "AAPL",            "TICKER", "Apple Inc."),
             _entity(content, "regulatory risk", "RISK_FACTOR"),
             _entity(content, "SEC",             "REGULATOR"),
             _entity(content, "FTC",             "REGULATOR"),
@@ -140,10 +140,10 @@ def sample_document():
             _entity(content, "Tim Cook",        "PERSON"),
         ],
         "relations": [
-            _relation("Apple Inc", "HAS_RISK_FACTOR",          "regulatory risk", "RISK_FACTOR"),
-            _relation("Apple Inc", "HAS_RISK_FACTOR",          "Credit risk",     "RISK_FACTOR"),
-            _relation("Apple Inc", "MENTIONED_WITH_REGULATOR", "SEC",             "REGULATOR"),
-            _relation("Apple Inc", "MENTIONED_WITH_REGULATOR", "FTC",             "REGULATOR"),
+            _relation("Apple Inc.", "HAS_RISK_FACTOR",          "regulatory risk", "RISK_FACTOR"),
+            _relation("Apple Inc.", "HAS_RISK_FACTOR",          "Credit risk",     "RISK_FACTOR"),
+            _relation("Apple Inc.", "MENTIONED_WITH_REGULATOR", "SEC",             "REGULATOR"),
+            _relation("Apple Inc.", "MENTIONED_WITH_REGULATOR", "FTC",             "REGULATOR"),
         ],
         "entityCount": 7,
     }
@@ -163,16 +163,16 @@ def sample_document_msft():
         "url":          None,
         "rawContent":   content,
         "entities": [
-            _entity(content, "Microsoft",        "ORG"),
-            _entity(content, "MSFT",             "TICKER", "Microsoft"),
+            _entity(content, "Microsoft",        "ORG",    "Microsoft Corporation"),
+            _entity(content, "MSFT",             "TICKER", "Microsoft Corporation"),
             _entity(content, "regulatory risk",  "RISK_FACTOR"),
             _entity(content, "FTC",              "REGULATOR"),
             _entity(content, "Operational risk", "RISK_FACTOR"),
         ],
         "relations": [
-            _relation("Microsoft", "HAS_RISK_FACTOR",          "regulatory risk",  "RISK_FACTOR"),
-            _relation("Microsoft", "HAS_RISK_FACTOR",          "Operational risk", "RISK_FACTOR"),
-            _relation("Microsoft", "MENTIONED_WITH_REGULATOR", "FTC",              "REGULATOR"),
+            _relation("Microsoft Corporation", "HAS_RISK_FACTOR",          "regulatory risk",  "RISK_FACTOR"),
+            _relation("Microsoft Corporation", "HAS_RISK_FACTOR",          "Operational risk", "RISK_FACTOR"),
+            _relation("Microsoft Corporation", "MENTIONED_WITH_REGULATOR", "FTC",              "REGULATOR"),
         ],
         "entityCount": 5,
     }

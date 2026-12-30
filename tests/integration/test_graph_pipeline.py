@@ -112,9 +112,9 @@ class TestRiskProfile:
             resp = await graph_client.post("/ingest", json={
                 "eventId": event_id, "sourceTicker": "NVDA", "sourceType": "news",
                 "publishedAt": None, "url": None, "rawContent": "NVIDIA update",
-                "entities": [{"text": "NVDA", "label": "TICKER", "normalizedText": "NVIDIA",
+                "entities": [{"text": "NVDA", "label": "TICKER", "normalizedText": "NVIDIA Corporation",
                               "startChar": 0, "endChar": 4}],
-                "relations": [{"source": "NVIDIA", "sourceLabel": "TICKER",
+                "relations": [{"source": "NVIDIA Corporation", "sourceLabel": "TICKER",
                                "relation": "HAS_RISK_FACTOR",
                                "target": risk, "targetLabel": "RISK_FACTOR"} for risk in risks],
             })
@@ -172,7 +172,7 @@ class TestShortestPath:
         assert resp.status_code == 200
         path = resp.json()["path"]
         # AAPL → shared node → MSFT
-        assert [path[0]["node"], path[-1]["node"]] == ["Apple Inc", "Microsoft"]
+        assert [path[0]["node"], path[-1]["node"]] == ["Apple Inc.", "Microsoft Corporation"]
         assert len(path) == 3
 
 

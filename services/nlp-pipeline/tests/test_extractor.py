@@ -11,7 +11,7 @@ def test_ticker_extraction():
     labels = {e.label for e in entities}
     tickers = [e.normalizedText for e in entities if e.label == "TICKER"]
     assert "TICKER" in labels
-    assert "Apple Inc" in tickers or "AAPL" in tickers
+    assert "Apple Inc." in tickers
 
 
 def test_risk_factor_extraction():
@@ -59,8 +59,15 @@ def test_relations_company_to_risk():
 
 
 def test_normalize_ticker():
-    assert normalize_entity("AAPL", "TICKER") == "Apple Inc"
-    assert normalize_entity("$TSLA", "TICKER") == "Tesla Inc"
+    assert normalize_entity("AAPL", "TICKER") == "Apple Inc."
+    assert normalize_entity("$TSLA", "TICKER") == "Tesla Inc."
+
+
+def test_normalize_company_name_variants():
+    for text in ("Apple", "Apple Inc", "Apple Inc."):
+        assert normalize_entity(text, "ORG") == "Apple Inc."
+    assert normalize_entity("Bank of America", "ORG") == "Bank of America Corporation"
+    assert normalize_entity("Berkshire Hathaway", "ORG") == "Berkshire Hathaway Inc."
 
 
 def test_empty_content_no_crash():

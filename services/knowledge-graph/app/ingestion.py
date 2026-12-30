@@ -5,14 +5,27 @@ from .models import ProcessedDocument, ExtractedEntity, EntityRelation
 
 log = logging.getLogger(__name__)
 
+# Canonical company name → ticker.
+# Names must match scripts/seed_neo4j.py and the NLP pipeline's TICKER_MAP:
+# the graph allows one company per ticker, so a second spelling is rejected.
+COMPANY_TICKERS = {
+    "Apple Inc.": "AAPL", "Tesla Inc.": "TSLA", "JPMorgan Chase & Co.": "JPM",
+    "Goldman Sachs Group Inc.": "GS", "Bank of America Corporation": "BAC",
+    "Microsoft Corporation": "MSFT", "Amazon.com Inc.": "AMZN", "NVIDIA Corporation": "NVDA",
+    "Alphabet": "GOOGL", "Meta Platforms Inc.": "META",
+    "Berkshire Hathaway Inc.": "BRK.B", "Visa": "V", "Mastercard": "MA",
+    "Johnson & Johnson": "JNJ", "Walmart": "WMT", "ExxonMobil": "XOM",
+}
+COMPANY_NAMES = {ticker: name for name, ticker in COMPANY_TICKERS.items()}
+
 # Company sector lookup (extend as needed)
 SECTOR_MAP = {
-    "Apple Inc": "Technology", "Tesla Inc": "Automotive/EV",
-    "JPMorgan Chase": "Financial Services", "Goldman Sachs": "Financial Services",
-    "Bank of America": "Financial Services", "Microsoft": "Technology",
-    "Amazon": "Technology/E-Commerce", "NVIDIA": "Semiconductors",
-    "Alphabet": "Technology", "Meta Platforms": "Technology",
-    "Berkshire Hathaway": "Conglomerate", "Visa": "Financial Services",
+    "Apple Inc.": "Technology", "Tesla Inc.": "Automotive/EV",
+    "JPMorgan Chase & Co.": "Financial Services", "Goldman Sachs Group Inc.": "Financial Services",
+    "Bank of America Corporation": "Financial Services", "Microsoft Corporation": "Technology",
+    "Amazon.com Inc.": "Technology/E-Commerce", "NVIDIA Corporation": "Semiconductors",
+    "Alphabet": "Technology", "Meta Platforms Inc.": "Technology",
+    "Berkshire Hathaway Inc.": "Conglomerate", "Visa": "Financial Services",
     "Mastercard": "Financial Services", "Johnson & Johnson": "Healthcare",
     "Walmart": "Retail", "ExxonMobil": "Energy",
 }
@@ -68,16 +81,18 @@ async def ingest_document(driver: AsyncDriver, doc: ProcessedDocument) -> dict:
 
         # 4. If sourceTicker is known, link document to its company
         if doc.sourceTicker:
+            source_name = COMPANY_NAMES.get(doc.sourceTicker, doc.sourceTicker)
             await session.run(
                 """
                 MATCH (d:Document {eventId: $eventId})
                 MERGE (c:Company {ticker: $ticker})
-                ON CREATE SET c.name = $ticker, c.sector = $sector
+                ON CREATE SET c.name = $name, c.sector = $sector
                 MERGE (d)-[:PUBLISHED_BY]->(c)
                 """,
                 eventId=doc.eventId,
                 ticker=doc.sourceTicker,
-                sector="Unknown",
+                name=source_name,
+                sector=SECTOR_MAP.get(source_name, "Unknown"),
             )
 
     log.info(
@@ -205,10 +220,4 @@ def _node_key(entity_label: str) -> str:
 
 
 def _derive_ticker(company_name: str) -> str:
-    reverse = {
-        "Apple Inc": "AAPL", "Tesla Inc": "TSLA", "JPMorgan Chase": "JPM",
-        "Goldman Sachs": "GS", "Bank of America": "BAC", "Microsoft": "MSFT",
-        "Amazon": "AMZN", "NVIDIA": "NVDA", "Alphabet": "GOOGL",
-        "Meta Platforms": "META", "Walmart": "WMT", "ExxonMobil": "XOM",
-    }
-    return reverse.get(company_name, "")
+    return COMPANY_TICKERS.get(company_name, "")

@@ -13,11 +13,11 @@ def make_doc(**kwargs) -> ProcessedDocument:
         url="https://example.com/news/1",
         rawContent="Apple reported record earnings amid credit risk concerns.",
         entities=[
-            ExtractedEntity(text="Apple Inc", label="ORG", normalizedText="Apple Inc", startChar=0, endChar=9),
+            ExtractedEntity(text="Apple Inc", label="ORG", normalizedText="Apple Inc.", startChar=0, endChar=9),
             ExtractedEntity(text="credit risk", label="RISK_FACTOR", normalizedText="credit risk", startChar=30, endChar=41),
         ],
         relations=[
-            EntityRelation(source="Apple Inc", sourceLabel="ORG", relation="HAS_RISK_FACTOR",
+            EntityRelation(source="Apple Inc.", sourceLabel="ORG", relation="HAS_RISK_FACTOR",
                            target="credit risk", targetLabel="RISK_FACTOR"),
         ],
         entityCount=2,
@@ -41,8 +41,8 @@ def test_node_key_mapping():
 
 
 def test_derive_ticker():
-    assert _derive_ticker("Apple Inc") == "AAPL"
-    assert _derive_ticker("Tesla Inc") == "TSLA"
+    assert _derive_ticker("Apple Inc.") == "AAPL"
+    assert _derive_ticker("Tesla Inc.") == "TSLA"
     assert _derive_ticker("Unknown Corp") == ""
 
 

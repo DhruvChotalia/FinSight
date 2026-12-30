@@ -6,12 +6,15 @@ from .models import ExtractedEntity, EntityRelation
 # spaCy labels we care about
 FINANCIAL_LABELS = {"ORG", "PERSON", "MONEY", "DATE", "GPE", "PERCENT", "TICKER", "RISK_FACTOR", "REGULATOR"}
 
-# Known ticker → canonical company name mapping
+# Known ticker → canonical company name mapping.
+# Names must match scripts/seed_neo4j.py and the knowledge-graph service's COMPANY_TICKERS:
+# the graph allows one company per ticker, so a second spelling is rejected.
 TICKER_MAP = {
-    "AAPL": "Apple Inc", "TSLA": "Tesla Inc", "JPM": "JPMorgan Chase",
-    "GS": "Goldman Sachs", "BAC": "Bank of America", "MSFT": "Microsoft",
-    "AMZN": "Amazon", "NVDA": "NVIDIA", "GOOGL": "Alphabet", "META": "Meta Platforms",
-    "BRK": "Berkshire Hathaway", "V": "Visa", "MA": "Mastercard",
+    "AAPL": "Apple Inc.", "TSLA": "Tesla Inc.", "JPM": "JPMorgan Chase & Co.",
+    "GS": "Goldman Sachs Group Inc.", "BAC": "Bank of America Corporation",
+    "MSFT": "Microsoft Corporation", "AMZN": "Amazon.com Inc.", "NVDA": "NVIDIA Corporation",
+    "GOOGL": "Alphabet", "META": "Meta Platforms Inc.",
+    "BRK": "Berkshire Hathaway Inc.", "BRK.B": "Berkshire Hathaway Inc.", "V": "Visa", "MA": "Mastercard",
     "JNJ": "Johnson & Johnson", "WMT": "Walmart", "XOM": "ExxonMobil",
 }
 
@@ -22,6 +25,7 @@ COMPANY_TO_TICKER.update({
     "microsoft": "MSFT", "amazon": "AMZN", "nvidia": "NVDA", "google": "GOOGL",
     "alphabet": "GOOGL", "meta": "META", "facebook": "META", "walmart": "WMT",
     "exxon": "XOM", "visa": "V", "mastercard": "MA",
+    "bank of america": "BAC", "berkshire": "BRK.B",
 })
 
 # Financial risk factor keywords
