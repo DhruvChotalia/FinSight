@@ -40,6 +40,23 @@ class GraphPlugin:
             return "\n".join(lines)
 
     @kernel_function(
+        name="get_risk_evidence",
+        description=(
+            "Get the risks a company describes in its own SEC 10-K filing, each with the exact sentence "
+            "from the filing. Use this when an answer needs proof or quotes for a company's risks."
+        ),
+    )
+    async def get_risk_evidence(self, ticker: str) -> str:
+        """ticker: Stock ticker symbol (e.g. AAPL, TSLA, JPM)"""
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            r = await client.get(f"{GRAPH_URL}/company/{ticker.upper()}/risk-evidence")
+            r.raise_for_status()
+        rows = r.json()
+        if not rows:
+            return f"No filing evidence is stored for {ticker}."
+        return "\n".join(f'- {e["risk"]}: "{e["quote"]}" (10-K filed {e["publishedAt"]})' for e in rows)
+
+    @kernel_function(
         name="get_company_connections",
         description=(
             "Find companies most closely connected to a given company via shared risk factors. "

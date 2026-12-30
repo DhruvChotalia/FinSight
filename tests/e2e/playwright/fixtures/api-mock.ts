@@ -111,6 +111,11 @@ export async function mockAllAPIs(page: Page): Promise<void> {
     route.fulfill({ json: MOCK_RISK_PROFILE(ticker) })
   })
 
+  // Risk evidence
+  await page.route('**/api/graph/company/*/risk-evidence', (route: Route) => {
+    route.fulfill({ json: [] })
+  })
+
   // Connections
   await page.route('**/api/graph/company/*/connections', (route: Route) => {
     const ticker = route.request().url().split('/company/')[1]?.split('/')[0] ?? 'AAPL'

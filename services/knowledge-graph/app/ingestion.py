@@ -39,6 +39,12 @@ RISK_CATEGORIES = {
     "geopolitical risk": "Macroeconomic", "counterparty risk": "Financial",
     "default risk": "Financial", "systemic risk": "Financial",
     "concentration risk": "Financial",
+    # Risk types the LLM engine extracts from filings
+    "competition risk": "Strategic", "demand risk": "Strategic", "acquisition risk": "Strategic",
+    "reputational risk": "Strategic", "talent risk": "Operational", "product quality risk": "Operational",
+    "legal risk": "Compliance", "privacy risk": "Compliance", "tax risk": "Compliance",
+    "intellectual property risk": "Compliance", "artificial intelligence risk": "Technology",
+    "macroeconomic risk": "Macroeconomic", "climate risk": "Environmental",
 }
 
 
@@ -57,6 +63,8 @@ async def ingest_document(driver: AsyncDriver, doc: ProcessedDocument) -> dict:
                 d.url = $url,
                 d.rawContent = $rawContent,
                 d.entityCount = $entityCount
+            WITH d OPTIONAL MATCH (d)-[old:MENTIONS_RISK]->()   // a re-sent document replaces its risks
+            DELETE old
             """,
             eventId=doc.eventId,
             sourceType=doc.sourceType,
@@ -179,9 +187,10 @@ async def _link_entity_to_document(session, entity: ExtractedEntity, event_id: s
             """
             MATCH (d:Document {eventId: $eventId})
             MATCH (r:RiskFactor {name: $name})
-            MERGE (d)-[:MENTIONS_RISK]->(r)
+            MERGE (d)-[m:MENTIONS_RISK]->(r)
+            SET m.quote = $quote
             """,
-            eventId=event_id, name=name,
+            eventId=event_id, name=name, quote=entity.evidence,
         )
 
 

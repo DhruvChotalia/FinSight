@@ -1,6 +1,6 @@
 import logging
 from neo4j import AsyncDriver
-from .models import RiskProfile, CompanyConnection, GraphStats, ShortestPath, CommunityClusters
+from .models import RiskEvidence, RiskProfile, CompanyConnection, GraphStats, ShortestPath, CommunityClusters
 
 from .instrumentation import set_risk_score, timed_query
 
@@ -56,6 +56,22 @@ async def get_risk_profile(driver: AsyncDriver, ticker: str) -> RiskProfile | No
             documentCount=row["docCount"],
             riskScore=risk_score,
         )
+
+
+@timed_query("risk_evidence")
+async def get_risk_evidence(driver: AsyncDriver, ticker: str) -> list[RiskEvidence]:
+    """Every risk found in the company's own filings, with the sentence that backs it."""
+    async with driver.session() as session:
+        result = await session.run(
+            """
+            MATCH (c:Company {ticker: $ticker})<-[:PUBLISHED_BY]-(d:Document)-[m:MENTIONS_RISK]->(r:RiskFactor)
+            WHERE m.quote IS NOT NULL
+            RETURN r.name AS risk, m.quote AS quote, d.publishedAt AS publishedAt, d.url AS url
+            ORDER BY risk, d.eventId
+            """,
+            ticker=ticker,
+        )
+        return [RiskEvidence(**row) for row in await result.data()]
 
 
 @timed_query("company_connections")

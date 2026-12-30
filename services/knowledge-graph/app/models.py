@@ -11,6 +11,7 @@ class ExtractedEntity(BaseModel):
     startChar: int
     endChar: int
     confidence: float = 1.0
+    evidence: Optional[str] = None  # sentence from the document that backs a risk
 
 
 class EntityRelation(BaseModel):
@@ -44,6 +45,13 @@ class RiskProfile(BaseModel):
     associatedPersons: list[str]
     documentCount: int
     riskScore: float                # derived from degree centrality
+
+
+class RiskEvidence(BaseModel):
+    risk: str
+    quote: str                      # sentence copied from the filing
+    publishedAt: Optional[str]
+    url: Optional[str]
 
 
 class CompanyConnection(BaseModel):

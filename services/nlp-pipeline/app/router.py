@@ -2,7 +2,7 @@ import logging
 import os
 import httpx
 from fastapi import APIRouter, HTTPException, BackgroundTasks
-from .models import FinancialEvent, ProcessedDocument
+from .models import ExtractedEntity, FinancialEvent, ProcessedDocument
 from .extractor import extract_entities, extract_relations, keep_filing_entities
 
 log = logging.getLogger(__name__)
@@ -10,12 +10,42 @@ router = APIRouter()
 
 GRAPH_SERVICE_URL = os.getenv("GRAPH_SERVICE_URL", "http://localhost:8002")
 RETRIEVAL_SERVICE_URL = os.getenv("RETRIEVAL_SERVICE_URL", "http://localhost:8003")
+LLM_SERVICE_URL = os.getenv("LLM_SERVICE_URL", "")   # empty: use only the fixed phrase list
+
+
+async def add_llm_risks(client: httpx.AsyncClient, doc: ProcessedDocument) -> ProcessedDocument:
+    """
+    Replace a filing's phrase-matched risks with the ones the LLM engine found, each backed
+    by a quote. If the engine is unavailable, the phrase matches stay.
+    """
+    if not LLM_SERVICE_URL or doc.sourceType != "sec-filing" or not doc.sourceTicker:
+        return doc
+    company = next(e for e in doc.entities if e.label == "TICKER")
+    try:
+        resp = await client.post(
+            f"{LLM_SERVICE_URL}/extract-risks", json={"company": company.normalizedText, "text": doc.rawContent},
+        )
+        resp.raise_for_status()
+        found = resp.json()["risks"]
+    except Exception as e:
+        log.error("Risk extraction failed for eventId=%s, using phrase matches: %s", doc.eventId, e)
+        return doc
+
+    entities = [e for e in doc.entities if e.label != "RISK_FACTOR"] + [
+        ExtractedEntity(text=r["name"], label="RISK_FACTOR", normalizedText=r["name"],
+                        startChar=0, endChar=0, evidence=r["quote"])
+        for r in found
+    ]
+    return ProcessedDocument(**{
+        **doc.model_dump(exclude={"entities", "relations", "entityCount"}),
+        "entities": entities, "relations": extract_relations(entities, doc.sourceTicker),
+    })
 
 
 async def forward_downstream(doc: ProcessedDocument):
-    """Send processed document to graph service and retrieval service in parallel."""
-    payload = doc.model_dump()
-    async with httpx.AsyncClient(timeout=600.0) as client:
+    """Send the processed document to the graph service, then the retrieval service."""
+    async with httpx.AsyncClient(timeout=1800.0) as client:   # rate limits can make a filing wait
+        payload = (await add_llm_risks(client, doc)).model_dump()
         for url, name in [
             (f"{GRAPH_SERVICE_URL}/ingest", "graph-service"),
             (f"{RETRIEVAL_SERVICE_URL}/index", "retrieval-service"),

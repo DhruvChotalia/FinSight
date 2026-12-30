@@ -1,8 +1,8 @@
 import { useParams, Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, Building2, AlertTriangle, Users, Scale } from 'lucide-react'
+import { ArrowLeft, Building2, AlertTriangle, Users, Scale, Quote } from 'lucide-react'
 import { RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis, ResponsiveContainer, Tooltip } from 'recharts'
-import { fetchRiskProfile, fetchConnections } from '@/lib/api'
+import { fetchRiskProfile, fetchRiskEvidence, fetchConnections } from '@/lib/api'
 import { RiskScoreGauge } from '@/components/ui/RiskScoreGauge'
 
 export default function CompanyDetail() {
@@ -17,6 +17,12 @@ export default function CompanyDetail() {
   const { data: connections } = useQuery({
     queryKey: ['connections', sym],
     queryFn: () => fetchConnections(sym),
+    enabled: !!profile,
+  })
+
+  const { data: evidence } = useQuery({
+    queryKey: ['risk-evidence', sym],
+    queryFn: () => fetchRiskEvidence(sym),
     enabled: !!profile,
   })
 
@@ -148,6 +154,29 @@ export default function CompanyDetail() {
           </div>
         </div>
       </div>
+
+      {/* Sentences from the company's own filing that back each risk */}
+      {evidence && evidence.length > 0 && (
+        <div className="panel p-4">
+          <div className="flex items-center gap-2 mb-3">
+            <Quote className="w-3.5 h-3.5 text-brand" />
+            <h2 className="stat-label">Risks in its 10-K, in its own words ({evidence.length})</h2>
+          </div>
+          <div className="space-y-3">
+            {evidence.map(e => (
+              <div key={`${e.risk}-${e.quote}`} className="text-xs">
+                <p className="font-semibold text-text-primary">{e.risk}</p>
+                <p className="text-text-secondary">“{e.quote}”</p>
+                {e.url && (
+                  <a href={e.url} target="_blank" rel="noreferrer" className="text-2xs text-brand hover:underline">
+                    10-K filed {e.publishedAt}
+                  </a>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   )
 }

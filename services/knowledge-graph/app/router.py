@@ -1,10 +1,10 @@
 import logging
 from fastapi import APIRouter, HTTPException, Query
-from .models import ProcessedDocument, RiskProfile, GraphStats, ShortestPath, CommunityClusters
+from .models import ProcessedDocument, RiskEvidence, RiskProfile, GraphStats, ShortestPath, CommunityClusters
 from .neo4j_client import get_driver
 from .ingestion import ingest_document
 from .queries import (
-    get_risk_profile, get_company_connections, get_graph_stats,
+    get_risk_evidence, get_risk_profile, get_company_connections, get_graph_stats,
     get_shortest_path, get_top_risk_companies, get_community_clusters,
     fulltext_search,
 )
@@ -29,6 +29,11 @@ async def company_risk_profile(ticker: str):
     if not profile:
         raise HTTPException(status_code=404, detail=f"Company {ticker} not found in graph")
     return profile
+
+
+@router.get("/company/{ticker}/risk-evidence", response_model=list[RiskEvidence])
+async def company_risk_evidence(ticker: str):
+    return await get_risk_evidence(get_driver(), ticker.upper())
 
 
 @router.get("/company/{ticker}/connections")

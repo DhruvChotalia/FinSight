@@ -1,8 +1,9 @@
 import logging
 from fastapi import APIRouter, HTTPException, Query
-from .models import AskRequest, SummarizeRequest, LLMAnswer, RiskSummary
+from .models import AskRequest, SummarizeRequest, LLMAnswer, RiskSummary, RiskExtraction, RiskExtractionRequest
 from .rag_pipeline import answer_question, summarize_company
 from .inference_client import model_name
+from .risk_extractor import extract_risks
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -34,6 +35,16 @@ async def summarize(req: SummarizeRequest):
         return await summarize_company(req)
     except Exception as e:
         log.exception("Summarize pipeline error: %s", e)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/extract-risks", response_model=RiskExtraction)
+async def extract_filing_risks(req: RiskExtractionRequest):
+    """Risks described in a filing, each backed by a sentence copied from it."""
+    try:
+        return await extract_risks(req.company, req.text)
+    except Exception as e:
+        log.exception("Risk extraction error: %s", e)
         raise HTTPException(status_code=500, detail=str(e))
 
 

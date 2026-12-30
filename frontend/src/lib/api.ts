@@ -18,6 +18,13 @@ export interface RiskProfile {
   documentCount: number
 }
 
+export interface RiskEvidence {
+  risk: string
+  quote: string
+  publishedAt: string | null
+  url: string | null
+}
+
 export interface CompanyConnection {
   ticker: string
   name: string
@@ -86,6 +93,9 @@ export interface GraphStats {
 
 export const fetchRiskProfile = (ticker: string) =>
   api.get<RiskProfile>(`/graph/company/${ticker}/risk-profile`).then(r => r.data)
+
+export const fetchRiskEvidence = (ticker: string) =>
+  api.get<RiskEvidence[]>(`/graph/company/${ticker}/risk-evidence`).then(r => r.data)
 
 export const fetchConnections = (ticker: string) =>
   api.get<{ ticker: string; connections: CompanyConnection[] }>(

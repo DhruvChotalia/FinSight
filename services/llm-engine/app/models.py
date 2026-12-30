@@ -63,6 +63,23 @@ class RiskSummary(BaseModel):
     model: str
 
 
+# ── Risk extraction ───────────────────────────────────────────────────────────
+
+class RiskExtractionRequest(BaseModel):
+    company: str
+    text: str = Field(..., min_length=1)
+
+
+class ExtractedRisk(BaseModel):
+    name: str
+    quote: str                      # sentence copied from the text
+
+
+class RiskExtraction(BaseModel):
+    risks: list[ExtractedRisk]
+    rejected: int                   # risks dropped because their quote isn't in the text
+
+
 # ── Fine-tuning dataset ───────────────────────────────────────────────────────
 
 class TrainingExample(BaseModel):
