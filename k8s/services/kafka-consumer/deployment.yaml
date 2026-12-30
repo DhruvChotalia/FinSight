@@ -1,0 +1,42 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kafka-consumer
+  namespace: finsight
+  labels:
+    app: kafka-consumer
+    layer: "0"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: kafka-consumer
+  template:
+    metadata:
+      labels:
+        app: kafka-consumer
+    spec:
+      containers:
+        - name: kafka-consumer
+          image: finsightacr.azurecr.io/kafka-consumer:latest
+          imagePullPolicy: Always
+          env:
+            - name: KAFKA_BOOTSTRAP_SERVERS
+              valueFrom:
+                configMapKeyRef:
+                  name: finsight-config
+                  key: KAFKA_BOOTSTRAP_SERVERS
+            - name: NLP_SERVICE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: finsight-config
+                  key: NLP_PIPELINE_URL
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+      imagePullSecrets:
+        - name: acr-secret

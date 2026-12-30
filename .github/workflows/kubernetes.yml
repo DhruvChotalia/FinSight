@@ -1,0 +1,84 @@
+name: Kubernetes — Deploy & Test
+
+# Deploys the whole platform to a throwaway Kubernetes cluster (kind) on the GitHub
+# runner and tests it. Needs no cloud account and no secrets.
+on:
+  push:
+    branches: [main]
+    paths: ["k8s/**", "infra/kind/**", "services/**", "frontend/**", "scripts/k8s_smoke_test.sh", ".github/workflows/kubernetes.yml"]
+  workflow_dispatch:
+
+jobs:
+  deploy-and-test:
+    name: Deploy to kind and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the nine images
+        run: |
+          build() { docker build -q -t "finsight/$1:ci" "$2" > /dev/null && echo "built $1"; }
+          pids=()
+          for svc in agent-orchestrator gateway graph-integration knowledge-graph llm-engine nlp-pipeline retrieval; do
+            build "$svc" "services/$svc" & pids+=($!)
+          done
+          build kafka-consumer services/ingestion/kafka-consumer & pids+=($!)
+          build frontend frontend & pids+=($!)
+          for pid in "${pids[@]}"; do wait "$pid"; done   # fails the step if any build failed
+
+      - name: Create the cluster
+        run: |
+          kind create cluster --name finsight --wait 120s
+          kubectl get nodes
+
+      - name: Load the images into the cluster
+        run: |
+          for image in $(docker images 'finsight/*' --format '{{.Repository}}:{{.Tag}}'); do
+            kind load docker-image "$image" --name finsight
+            docker rmi "$image" > /dev/null   # free disk space on the runner
+          done
+
+      - name: Install metrics-server (the autoscaler reads CPU use from it)
+        run: |
+          kubectl apply -f https://github.com/kubernetes-sigs/metrics-server/releases/download/v0.7.2/components.yaml
+          kubectl -n kube-system patch deployment metrics-server --type=json \
+            -p '[{"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"--kubelet-insecure-tls"}]'
+
+      - name: Create secrets with random passwords
+        run: |
+          kubectl apply -f k8s/namespace.yaml
+          kubectl -n finsight create secret generic finsight-secrets \
+            --from-literal=NEO4J_USER=neo4j \
+            --from-literal=NEO4J_PASSWORD="$(openssl rand -hex 16)" \
+            --from-literal=POSTGRES_USER=finsight \
+            --from-literal=POSTGRES_PASSWORD="$(openssl rand -hex 16)"
+
+      - name: Deploy FinSight
+        run: kubectl apply -k infra/kind
+
+      - name: Wait for every rollout
+        run: |
+          for kind in statefulset deployment; do
+            for name in $(kubectl -n finsight get "$kind" -o name); do
+              kubectl -n finsight rollout status "$name" --timeout=420s
+            done
+          done
+
+      - name: Test the deployment
+        run: bash scripts/k8s_smoke_test.sh
+
+      - name: Show the cluster
+        if: always()
+        run: |
+          kubectl -n finsight get pods,svc,hpa,pvc -o wide || true
+          kubectl -n finsight top pods || true
+
+      - name: Show logs of unhealthy pods
+        if: failure()
+        run: |
+          kubectl -n finsight get events --sort-by=.lastTimestamp | tail -40
+          for pod in $(kubectl -n finsight get pods -o name); do
+            echo "=== $pod"
+            kubectl -n finsight logs "$pod" --tail=30 || true
+          done

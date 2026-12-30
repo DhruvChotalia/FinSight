@@ -1,0 +1,131 @@
+# The same manifests, sized for a small test cluster (kind) with locally built images.
+# Used by .github/workflows/kubernetes.yml.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../k8s
+images:
+  - name: finsightacr.azurecr.io/agent-orchestrator
+    newName: finsight/agent-orchestrator
+    newTag: ci
+  - name: finsightacr.azurecr.io/frontend
+    newName: finsight/frontend
+    newTag: ci
+  - name: finsightacr.azurecr.io/gateway
+    newName: finsight/gateway
+    newTag: ci
+  - name: finsightacr.azurecr.io/graph-integration
+    newName: finsight/graph-integration
+    newTag: ci
+  - name: finsightacr.azurecr.io/kafka-consumer
+    newName: finsight/kafka-consumer
+    newTag: ci
+  - name: finsightacr.azurecr.io/knowledge-graph
+    newName: finsight/knowledge-graph
+    newTag: ci
+  - name: finsightacr.azurecr.io/llm-engine
+    newName: finsight/llm-engine
+    newTag: ci
+  - name: finsightacr.azurecr.io/nlp-pipeline
+    newName: finsight/nlp-pipeline
+    newTag: ci
+  - name: finsightacr.azurecr.io/retrieval
+    newName: finsight/retrieval
+    newTag: ci
+patches:
+  # One pod each and small CPU requests, so everything fits on one machine
+  - target:
+      kind: Deployment
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 1
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/requests/cpu
+        value: 50m
+  # The images are loaded into the cluster, not pulled
+  - target:
+      kind: Deployment
+      name: agent-orchestrator
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/imagePullPolicy
+        value: Never
+  - target:
+      kind: Deployment
+      name: frontend
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/imagePullPolicy
+        value: Never
+  - target:
+      kind: Deployment
+      name: gateway
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/imagePullPolicy
+        value: Never
+  - target:
+      kind: Deployment
+      name: graph-integration
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/imagePullPolicy
+        value: Never
+  - target:
+      kind: Deployment
+      name: kafka-consumer
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/imagePullPolicy
+        value: Never
+  - target:
+      kind: Deployment
+      name: knowledge-graph
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/imagePullPolicy
+        value: Never
+  - target:
+      kind: Deployment
+      name: llm-engine
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/imagePullPolicy
+        value: Never
+  - target:
+      kind: Deployment
+      name: nlp-pipeline
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/imagePullPolicy
+        value: Never
+  - target:
+      kind: Deployment
+      name: retrieval
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/imagePullPolicy
+        value: Never
+  # Only the gateway autoscales here
+  - patch: |-
+      $patch: delete
+      apiVersion: autoscaling/v2
+      kind: HorizontalPodAutoscaler
+      metadata:
+        name: nlp-pipeline-hpa
+        namespace: finsight
+  - patch: |-
+      $patch: delete
+      apiVersion: autoscaling/v2
+      kind: HorizontalPodAutoscaler
+      metadata:
+        name: llm-engine-hpa
+        namespace: finsight
+  - patch: |-
+      $patch: delete
+      apiVersion: autoscaling/v2
+      kind: HorizontalPodAutoscaler
+      metadata:
+        name: retrieval-hpa
+        namespace: finsight

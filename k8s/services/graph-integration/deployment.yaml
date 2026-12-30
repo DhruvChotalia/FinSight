@@ -26,6 +26,21 @@ spec:
           imagePullPolicy: Always
           ports:
             - containerPort: 8006
+          env:
+            - name: ASPNETCORE_URLS        # .NET 8 listens on 8080 unless told otherwise
+              value: "http://+:8006"
+            - name: DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: finsight-secrets
+                  key: POSTGRES_USER
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: finsight-secrets
+                  key: POSTGRES_PASSWORD
+            - name: CONNECTIONSTRINGS__POSTGRES
+              value: "Host=postgres;Port=5432;Database=finsight;Username=$(DB_USER);Password=$(DB_PASSWORD)"
           envFrom:
             - configMapRef:
                 name: finsight-config

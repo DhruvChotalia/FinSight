@@ -1,0 +1,25 @@
+# The whole platform: kubectl apply -k k8s
+# Needs the finsight-secrets Secret first (see secrets.template.yaml).
+# ingress.yaml is separate because it needs a real domain and certificate issuer, and
+# grafana.yaml because it needs ConfigMaps made from infra/monitoring/grafana.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - configmap.yaml
+  - datastores/neo4j.yaml
+  - datastores/postgres.yaml
+  - datastores/kafka.yaml
+  - services/agent-orchestrator/deployment.yaml
+  - services/frontend/deployment.yaml
+  - services/gateway/deployment.yaml
+  - services/graph-integration/deployment.yaml
+  - services/kafka-consumer/deployment.yaml
+  - services/knowledge-graph/deployment.yaml
+  - services/llm-engine/deployment.yaml
+  - services/nlp-pipeline/deployment.yaml
+  - services/nlp-pipeline/hpa.yaml
+  - services/nlp-pipeline/service.yaml
+  - services/retrieval/deployment.yaml
+  - monitoring/jaeger.yaml
+  - monitoring/prometheus.yaml

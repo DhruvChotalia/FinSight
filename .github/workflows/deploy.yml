@@ -46,6 +46,9 @@ jobs:
           - service: gateway
             context: services/gateway
             image: gateway
+          - service: kafka-consumer
+            context: services/ingestion/kafka-consumer
+            image: kafka-consumer
           - service: frontend
             context: frontend
             image: frontend
@@ -155,6 +158,7 @@ jobs:
             --from-literal=NEO4J_PASSWORD=${{ secrets.NEO4J_PASSWORD }} \
             --from-literal=POSTGRES_USER=finsight \
             --from-literal=POSTGRES_PASSWORD=${{ secrets.POSTGRES_PASSWORD }} \
+            --from-literal=GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }} \
             --from-literal=AZURE_OPENAI_ENDPOINT=${{ secrets.AZURE_OPENAI_ENDPOINT }} \
             --from-literal=AZURE_OPENAI_API_KEY=${{ secrets.AZURE_OPENAI_API_KEY }} \
             --from-literal=AZURE_OPENAI_EMBEDDING_DEPLOYMENT=text-embedding-3-small \
@@ -169,12 +173,12 @@ jobs:
             --from-literal=AZURE_SUBSCRIPTION_ID=${{ secrets.AZURE_SUBSCRIPTION_ID }} \
             --from-literal=AZURE_RESOURCE_GROUP=finsight-rg \
             --from-literal=AZURE_ML_WORKSPACE=finsight-workspace \
-            --from-literal=MICROSOFT_GRAPH__TENANTID=${{ secrets.GRAPH_TENANT_ID }} \
-            --from-literal=MICROSOFT_GRAPH__CLIENTID=${{ secrets.GRAPH_CLIENT_ID }} \
-            --from-literal=MICROSOFT_GRAPH__CLIENTSECRET=${{ secrets.GRAPH_CLIENT_SECRET }} \
-            --from-literal=MICROSOFT_GRAPH__TEAMSTEAMID=${{ secrets.TEAMS_TEAM_ID }} \
-            --from-literal=MICROSOFT_GRAPH__TEAMSCHANNELID=${{ secrets.TEAMS_CHANNEL_ID }} \
-            --from-literal=AZURE_SERVICE_BUS__CONNECTIONSTRING=${{ secrets.SERVICE_BUS_CONNECTION_STRING }} \
+            --from-literal=MICROSOFTGRAPH__TENANTID=${{ secrets.GRAPH_TENANT_ID }} \
+            --from-literal=MICROSOFTGRAPH__CLIENTID=${{ secrets.GRAPH_CLIENT_ID }} \
+            --from-literal=MICROSOFTGRAPH__CLIENTSECRET=${{ secrets.GRAPH_CLIENT_SECRET }} \
+            --from-literal=MICROSOFTGRAPH__TEAMSTEAMID=${{ secrets.TEAMS_TEAM_ID }} \
+            --from-literal=MICROSOFTGRAPH__TEAMSCHANNELID=${{ secrets.TEAMS_CHANNEL_ID }} \
+            --from-literal=AZURESERVICEBUS__CONNECTIONSTRING=${{ secrets.SERVICE_BUS_CONNECTION_STRING }} \
             --from-literal=NEWS_API_KEY=${{ secrets.NEWS_API_KEY }} \
             --from-literal=EDGAR_USER_AGENT=${{ secrets.EDGAR_USER_AGENT }} \
             --dry-run=client -o yaml | kubectl apply -f -
@@ -188,10 +192,17 @@ jobs:
             --docker-password=${{ secrets.ACR_PASSWORD }} \
             --dry-run=client -o yaml | kubectl apply -f -
 
+      - name: Deploy the databases and Kafka
+        run: |
+          kubectl apply -f k8s/datastores/
+          for name in neo4j postgres kafka; do
+            kubectl rollout status statefulset/$name --namespace=${{ env.K8S_NAMESPACE }} --timeout=300s
+          done
+
       - name: Update image tags and deploy all services
         run: |
           IMAGE_TAG=${{ github.sha }}
-          SERVICES=(nlp-pipeline knowledge-graph retrieval llm-engine agent-orchestrator graph-integration gateway frontend)
+          SERVICES=(nlp-pipeline knowledge-graph retrieval llm-engine agent-orchestrator graph-integration gateway kafka-consumer frontend)
           for svc in "${SERVICES[@]}"; do
             kubectl apply -f k8s/services/$svc/
             kubectl set image deployment/$svc \
@@ -210,7 +221,7 @@ jobs:
 
       - name: Wait for all rollouts to complete
         run: |
-          SERVICES=(nlp-pipeline knowledge-graph retrieval llm-engine agent-orchestrator graph-integration gateway frontend)
+          SERVICES=(nlp-pipeline knowledge-graph retrieval llm-engine agent-orchestrator graph-integration gateway kafka-consumer frontend)
           for svc in "${SERVICES[@]}"; do
             echo "Waiting for rollout: $svc"
             kubectl rollout status deployment/$svc \
