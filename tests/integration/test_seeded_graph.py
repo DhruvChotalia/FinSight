@@ -38,10 +38,14 @@ def seeded_graph(graph_client: AsyncClient, neo4j_uri: str):
 async def test_every_seeded_fact_has_a_source_and_date(seeded_graph: AsyncClient, neo4j_uri: str):
     """The README promises this. Also checks the node and relationship counts it quotes."""
     facts = """
-        MATCH (r:RiskFactor) RETURN 'risk factor' AS kind, r.description AS fact, r.source_url AS url, r.as_of AS as_of
-        UNION ALL MATCH (a:Alert) RETURN 'alert', a.title, a.source_url, a.as_of
-        UNION ALL MATCH (c:Company)-[l:REGULATED_BY]->(r) RETURN 'regulator', c.ticker + ' ' + r.name, l.source_url, l.as_of
-        UNION ALL MATCH ()-[l:RELATED_TO]->() RETURN 'relationship', l.description, l.source_url, l.as_of
+        MATCH (r:RiskFactor)
+        RETURN 'risk factor' AS kind, r.description AS fact, r.source_url AS url, r.as_of AS as_of
+        UNION ALL MATCH (a:Alert)
+        RETURN 'alert' AS kind, a.title AS fact, a.source_url AS url, a.as_of AS as_of
+        UNION ALL MATCH (c:Company)-[l:REGULATED_BY]->(r)
+        RETURN 'regulator' AS kind, c.ticker + ' ' + r.name AS fact, l.source_url AS url, l.as_of AS as_of
+        UNION ALL MATCH ()-[l:RELATED_TO]->()
+        RETURN 'relationship' AS kind, l.description AS fact, l.source_url AS url, l.as_of AS as_of
     """
     with GraphDatabase.driver(neo4j_uri, auth=seed_neo4j.AUTH) as driver:
         rows = driver.execute_query(facts).records

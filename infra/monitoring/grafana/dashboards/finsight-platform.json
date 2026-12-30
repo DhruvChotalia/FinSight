@@ -248,7 +248,7 @@
           "refId": "A"
         }
       ],
-      "title": "Live Risk Scores by Ticker",
+      "title": "Illustrative Risk Scores by Ticker",
       "type": "bargauge"
     }
   ],
