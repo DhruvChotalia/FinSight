@@ -70,7 +70,7 @@ async def list_tools() -> list[types.Tool]:
         ),
         types.Tool(
             name="finsight_ask",
-            description="Ask the FinSight fine-tuned Llama 3.2 a financial question. Automatically retrieves relevant context and returns a cited answer.",
+            description="Ask the FinSight LLM a financial question. Automatically retrieves relevant context and returns a cited answer.",
             inputSchema={
                 "type": "object",
                 "properties": {

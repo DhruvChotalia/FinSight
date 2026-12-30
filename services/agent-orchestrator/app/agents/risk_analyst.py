@@ -17,7 +17,7 @@ log = logging.getLogger(__name__)
 
 RISK_ANALYST_SYSTEM = """You are a senior financial risk analyst at FinSight.
 Your task is to produce a comprehensive risk report for a given company.
-You have access to a knowledge graph, a document retrieval system, and a fine-tuned LLM.
+You have access to a knowledge graph, a document retrieval system, and an LLM.
 Always ground your conclusions in retrieved evidence. Be specific and quantitative where possible."""
 
 
@@ -82,7 +82,7 @@ async def run_risk_analyst(kernel: Kernel, ticker: str, query: str, max_iteratio
         step=4, toolCalled="Analysis.summarize_company",
         toolInput={"ticker": ticker, "focus": "risk"},
         toolOutput=str(summary),
-        reasoning="Synthesize all gathered data into a structured risk summary using the fine-tuned LLM.",
+        reasoning="Synthesize all gathered data into a structured risk summary using the LLM.",
     ))
     tools_invoked.append("Analysis.summarize_company")
 

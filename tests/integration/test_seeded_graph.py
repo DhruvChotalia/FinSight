@@ -5,6 +5,7 @@ and the graph rejects a second name for the same ticker.
 """
 import asyncio
 import importlib.util
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -32,6 +33,28 @@ def seeded_graph(graph_client: AsyncClient, neo4j_uri: str):
     yield graph_client
     with GraphDatabase.driver(neo4j_uri, auth=seed_neo4j.AUTH) as driver:
         driver.execute_query("MATCH (n) DETACH DELETE n")
+
+
+async def test_every_seeded_fact_has_a_source_and_date(seeded_graph: AsyncClient, neo4j_uri: str):
+    """The README promises this. Also checks the node and relationship counts it quotes."""
+    facts = """
+        MATCH (r:RiskFactor) RETURN 'risk factor' AS kind, r.description AS fact, r.source_url AS url, r.as_of AS as_of
+        UNION ALL MATCH (a:Alert) RETURN 'alert', a.title, a.source_url, a.as_of
+        UNION ALL MATCH (c:Company)-[l:REGULATED_BY]->(r) RETURN 'regulator', c.ticker + ' ' + r.name, l.source_url, l.as_of
+        UNION ALL MATCH ()-[l:RELATED_TO]->() RETURN 'relationship', l.description, l.source_url, l.as_of
+    """
+    with GraphDatabase.driver(neo4j_uri, auth=seed_neo4j.AUTH) as driver:
+        rows = driver.execute_query(facts).records
+        nodes = driver.execute_query("MATCH (n) RETURN count(n) AS n").records[0]["n"]
+        rels = driver.execute_query("MATCH ()-[r]->() RETURN count(r) AS n").records[0]["n"]
+
+    unsourced = [(r["kind"], r["fact"]) for r in rows
+                 if not (r["url"] or "").startswith("https://") or r["as_of"] is None]
+    assert unsourced == []
+    assert Counter(r["kind"] for r in rows) == {
+        "risk factor": 33, "regulator": 38, "relationship": 10, "alert": 8,
+    }
+    assert (nodes, rels) == (71, 89)
 
 
 @pytest.mark.parametrize("company", seed_neo4j.COMPANIES, ids=lambda c: c["ticker"])

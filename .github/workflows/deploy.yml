@@ -166,7 +166,7 @@ jobs:
             --from-literal=AZURE_SEARCH_INDEX_NAME=finsight-documents \
             --from-literal=AZURE_FOUNDRY_ENDPOINT=${{ secrets.AZURE_FOUNDRY_ENDPOINT }} \
             --from-literal=AZURE_FOUNDRY_API_KEY=${{ secrets.AZURE_FOUNDRY_API_KEY }} \
-            --from-literal=AZURE_FOUNDRY_DEPLOYMENT_NAME=llama-32-finsight-ft \
+            --from-literal=AZURE_FOUNDRY_DEPLOYMENT_NAME=gpt-4o-mini \
             --from-literal=AZURE_SUBSCRIPTION_ID=${{ secrets.AZURE_SUBSCRIPTION_ID }} \
             --from-literal=AZURE_RESOURCE_GROUP=finsight-rg \
             --from-literal=AZURE_ML_WORKSPACE=finsight-workspace \

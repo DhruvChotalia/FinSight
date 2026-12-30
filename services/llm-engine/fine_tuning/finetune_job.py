@@ -6,6 +6,10 @@ Usage:
 
 This submits a supervised fine-tuning job to Azure AI Foundry via the azure-ai-ml SDK.
 The base model is Meta-Llama-3.2-3B-Instruct from the Azure Model Catalog.
+
+This script does not currently run and has never been run. With the versions in
+requirements.txt, azure-ai-ml 1.16.0 fails to import against marshmallow 4, and that
+azure-ai-ml version has no FineTuningJob class.
 """
 
 import argparse

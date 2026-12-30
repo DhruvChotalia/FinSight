@@ -46,6 +46,7 @@ function RiskCompanyCard({ ticker }: { ticker: string }) {
           <div className="flex justify-center mb-3">
             <RiskScoreGauge score={data.riskScore} size="sm" />
           </div>
+          <p className="text-2xs text-text-muted text-center -mt-2 mb-2">Illustrative score</p>
           <p className="text-2xs text-text-muted truncate">{data.companyName}</p>
           <div className="mt-2 flex flex-wrap gap-1">
             {data.riskFactors.slice(0, 2).map(f => (
@@ -77,12 +78,12 @@ function alertsPerDay(alerts: RiskAlert[]) {
 
 function SystemStatus() {
   const { data, isError } = useQuery({ queryKey: ['health'], queryFn: fetchHealth, refetchInterval: 60_000 })
-  const down = Object.values(data?.services ?? {}).filter(s => s !== 'ok').length
-  const ok = data !== undefined && down === 0
+  const states = Object.values(data?.services ?? {})
+  const up = states.filter(s => s === 'ok').length
+  const ok = states.length > 0 && up === states.length
   const label = isError ? 'STATUS UNAVAILABLE'
     : !data ? 'CHECKING SERVICES'
-    : ok ? 'ALL SYSTEMS OPERATIONAL'
-    : `${down} SERVICE${down > 1 ? 'S' : ''} DEGRADED`
+    : `${up} OF ${states.length} SERVICES RESPONDING`
 
   return (
     <div className={`flex items-center gap-2 text-2xs font-mono ${ok ? 'text-risk-low' : 'text-risk-elevated'}`}>
@@ -107,7 +108,7 @@ export default function Dashboard() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-lg font-semibold text-text-primary">Platform Overview</h1>
-          <p className="text-xs text-text-muted mt-0.5">Real-time financial intelligence across all monitored entities</p>
+          <p className="text-xs text-text-muted mt-0.5">Demo dataset · Risk scores are illustrative, not calculated</p>
         </div>
         <SystemStatus />
       </div>
@@ -164,7 +165,7 @@ export default function Dashboard() {
               View all →
             </Link>
           </div>
-          <AlertFeed initialAlerts={alerts ?? []} maxHeight="max-h-[520px]" />
+          <AlertFeed initialAlerts={alerts ?? []} maxHeight="max-h-[520px]" latestOnly />
         </div>
       </div>
     </div>

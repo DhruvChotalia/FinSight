@@ -19,7 +19,7 @@ def build_kernel() -> Kernel:
     - Azure OpenAI GPT-4o as the planner model (orchestrator reasoning)
     - GraphPlugin     → Layer 2 Neo4j knowledge graph
     - RetrievalPlugin → Layer 3 Azure AI Search hybrid retrieval
-    - AnalysisPlugin  → Layer 4 fine-tuned Llama 3.2 LLM engine
+    - AnalysisPlugin  → Layer 4 LLM engine
     """
     kernel = Kernel()
 

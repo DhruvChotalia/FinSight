@@ -48,7 +48,7 @@ async def run_news_monitor(kernel: Kernel, ticker: str, query: str) -> Orchestra
         step=2, toolCalled="Analysis.ask_financial_question",
         toolInput={"query": "sentiment and key news events", "ticker": ticker},
         toolOutput=str(sentiment_answer),
-        reasoning="Use the fine-tuned LLM to synthesize sentiment and identify material events from retrieved news.",
+        reasoning="Use the LLM to synthesize sentiment and identify material events from retrieved news.",
     ))
     tools_invoked.append("Analysis.ask_financial_question")
 

@@ -7,7 +7,7 @@ from .prompts import (
     build_rag_prompt,
     build_summary_prompt,
 )
-from .inference_client import chat_complete
+from .inference_client import chat_complete, model_name
 
 log = logging.getLogger(__name__)
 
@@ -63,7 +63,7 @@ async def answer_question(req: AskRequest) -> LLMAnswer:
     Full RAG pipeline:
     1. Retrieve top-k chunks from Layer 3 (hybrid search)
     2. Build grounded prompt via Jinja2 template
-    3. Call fine-tuned Llama 3.2 on Azure AI Foundry
+    3. Call the configured chat model on Azure AI Foundry
     4. Return structured answer with citations
     """
     chunks = await _retrieve_chunks(req.query, req.top_k, req.ticker, req.source_type)
@@ -73,7 +73,7 @@ async def answer_question(req: AskRequest) -> LLMAnswer:
             answer="No relevant documents found in the knowledge base for this query.",
             citations=[],
             ticker=req.ticker,
-            model=os.getenv("AZURE_FOUNDRY_DEPLOYMENT_NAME", "llama-32-finsight-ft"),
+            model=model_name(),
             contextChunksUsed=0,
             tokensUsed=None,
         )
@@ -91,7 +91,7 @@ async def answer_question(req: AskRequest) -> LLMAnswer:
         answer=answer,
         citations=_build_citations(chunks),
         ticker=req.ticker,
-        model=os.getenv("AZURE_FOUNDRY_DEPLOYMENT_NAME", "llama-32-finsight-ft"),
+        model=model_name(),
         contextChunksUsed=len(chunks),
         tokensUsed=tokens,
     )
@@ -102,7 +102,7 @@ async def summarize_company(req: SummarizeRequest) -> RiskSummary:
     Company focus-area summary:
     1. Retrieve chunks filtered by ticker + focus keyword
     2. Build summarization prompt
-    3. Call fine-tuned LLM
+    3. Call the chat model
     4. Parse bullet points from response
     """
     chunks = await _retrieve_chunks(
@@ -118,7 +118,7 @@ async def summarize_company(req: SummarizeRequest) -> RiskSummary:
             summary="Insufficient documents in knowledge base for this company.",
             keyPoints=[],
             citations=[],
-            model=os.getenv("AZURE_FOUNDRY_DEPLOYMENT_NAME", "llama-32-finsight-ft"),
+            model=model_name(),
         )
 
     user_message = build_summary_prompt(req.ticker, req.focus, chunks)
@@ -135,5 +135,5 @@ async def summarize_company(req: SummarizeRequest) -> RiskSummary:
         summary=answer,
         keyPoints=_extract_key_points(answer),
         citations=_build_citations(chunks),
-        model=os.getenv("AZURE_FOUNDRY_DEPLOYMENT_NAME", "llama-32-finsight-ft"),
+        model=model_name(),
     )

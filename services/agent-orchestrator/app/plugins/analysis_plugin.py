@@ -7,14 +7,14 @@ LLM_URL = os.getenv("LLM_ENGINE_URL", "http://llm-engine:8004")
 
 class AnalysisPlugin:
     """
-    Semantic Kernel plugin — wraps Layer 4 fine-tuned Llama 3.2 LLM engine.
+    Semantic Kernel plugin — wraps Layer 4 LLM engine.
     The planner calls these when it needs deep analysis or company summaries.
     """
 
     @kernel_function(
         name="ask_financial_question",
         description=(
-            "Ask the fine-tuned financial LLM a specific question about a company or market event. "
+            "Ask the financial LLM a specific question about a company or market event. "
             "The LLM automatically retrieves relevant context from the document store and answers "
             "with citations. Use this for deep analytical questions requiring synthesized answers."
         ),

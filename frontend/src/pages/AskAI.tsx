@@ -16,7 +16,7 @@ const SUGGESTED = [
   "What are the top risk factors for JPMorgan Chase?",
   "Compare Apple and Tesla's regulatory exposures",
   "Which companies are most exposed to credit risk right now?",
-  "Summarize Goldman Sachs' recent SEC filings",
+  "Summarize Goldman Sachs' main risk factors",
 ]
 
 function CitationCard({ citation }: { citation: LLMAnswer['citations'][0] }) {
@@ -128,7 +128,7 @@ export default function AskAI() {
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-lg font-semibold text-text-primary">Ask FinSight AI</h1>
-            <p className="text-xs text-text-muted mt-0.5">RAG-powered Q&A · Fine-tuned Llama 3.2 · Grounded in SEC filings & news</p>
+            <p className="text-xs text-text-muted mt-0.5">Retrieval-augmented Q&A · Needs an LLM endpoint configured</p>
           </div>
           {/* Ticker filter */}
           <div className="flex items-center gap-2">
@@ -211,7 +211,7 @@ export default function AskAI() {
           <input
             value={input}
             onChange={e => setInput(e.target.value)}
-            placeholder="Ask about risk factors, SEC filings, earnings, regulatory exposure…"
+            placeholder="Ask about risk factors, earnings, regulatory exposure…"
             className="flex-1 bg-surface-elevated border border-surface-border rounded-lg px-4 py-2.5
                        text-sm text-text-primary placeholder:text-text-muted
                        focus:outline-none focus:border-brand focus:ring-1 focus:ring-brand transition-colors"

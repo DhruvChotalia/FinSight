@@ -12,6 +12,14 @@ log = logging.getLogger(__name__)
 _client: ChatCompletionsClient | None = None
 
 
+def model_name() -> str:
+    """The chat model deployment in use, or "not configured" until a real endpoint is set."""
+    endpoint = os.getenv("AZURE_FOUNDRY_ENDPOINT", "")
+    if not endpoint or "your-resource" in endpoint:  # .env.example placeholder
+        return "not configured"
+    return os.getenv("AZURE_FOUNDRY_DEPLOYMENT_NAME") or "not configured"
+
+
 def get_inference_client() -> ChatCompletionsClient:
     """Singleton Azure AI Foundry ChatCompletionsClient (async)."""
     global _client
@@ -30,11 +38,11 @@ async def chat_complete(
     max_tokens: int = 1024,
 ) -> tuple[str, int]:
     """
-    Single-turn chat completion against the fine-tuned Llama 3.2 deployment.
+    Single-turn chat completion against the configured deployment.
     Returns (answer_text, total_tokens_used).
     """
     client = get_inference_client()
-    deployment = os.getenv("AZURE_FOUNDRY_DEPLOYMENT_NAME", "llama-32-finsight-ft")
+    deployment = model_name()
 
     log.debug("Calling %s | temp=%.2f | max_tokens=%d", deployment, temperature, max_tokens)
 

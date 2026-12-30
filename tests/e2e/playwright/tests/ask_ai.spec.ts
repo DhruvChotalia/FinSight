@@ -14,7 +14,7 @@ test.describe('Ask AI Page', () => {
 
   test('shows page title and model info', async ({ page }) => {
     await expect(page.getByText('Ask FinSight AI')).toBeVisible()
-    await expect(page.getByText(/Fine-tuned Llama/i)).toBeVisible()
+    await expect(page.getByText(/Needs an LLM endpoint/i)).toBeVisible()
   })
 
   test('clicking suggested question sends it', async ({ page }) => {

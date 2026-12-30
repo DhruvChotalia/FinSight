@@ -28,7 +28,7 @@ _MCP_TOOLS = [
     ),
     MCPTool(
         name="finsight_ask",
-        description="RAG financial Q&A with fine-tuned Llama 3.2.",
+        description="RAG financial Q&A with an LLM.",
         inputSchema={"type": "object", "properties": {"query": {"type": "string"}, "ticker": {"type": "string"}}, "required": ["query"]},
     ),
     MCPTool(

@@ -46,6 +46,23 @@ public class AlertService(
     public async Task<RiskAlert?> GetAlertByIdAsync(Guid id) =>
         await db.RiskAlerts.FindAsync(id);
 
+    /// <summary>
+    /// True when the ticker's most recent alert already reported the same type, score and
+    /// risk factors. The order of the risk factors is ignored: the graph doesn't fix one.
+    /// </summary>
+    public async Task<bool> IsRepeatAsync(RiskAlert alert, CancellationToken ct = default)
+    {
+        var last = await db.RiskAlerts
+            .Where(a => a.Ticker == alert.Ticker)
+            .OrderByDescending(a => a.DetectedAt)
+            .FirstOrDefaultAsync(ct);
+
+        return last is not null
+            && last.AlertType == alert.AlertType
+            && last.RiskScore == alert.RiskScore
+            && last.RiskFactors.ToHashSet().SetEquals(alert.RiskFactors);
+    }
+
     public async Task PublishToServiceBusAsync(RiskAlert alert, CancellationToken ct = default)
     {
         try

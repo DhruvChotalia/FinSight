@@ -30,6 +30,25 @@ test.describe('Dashboard', () => {
     await expect(page.getByText('AAPL').first()).toBeVisible()
   })
 
+  test('risk scores are labelled illustrative', async ({ page }) => {
+    await page.goto('/')
+    await expect(page.getByText('Illustrative score')).toHaveCount(5)
+  })
+
+  test('service status shows how many services respond', async ({ page }) => {
+    await page.goto('/')
+    await expect(page.getByText('2 OF 2 SERVICES RESPONDING')).toBeVisible()
+  })
+
+  test('feed shows only the newest alert of a type per company', async ({ page }) => {
+    const older = { ...MOCK_ALERTS[0], id: 'alert-000', summary: 'Replaced by a newer alert',
+      detectedAt: new Date(Date.now() - 7200_000).toISOString() }
+    await page.route('**/api/alerts**', route => route.fulfill({ json: [older, ...MOCK_ALERTS] }))
+    await page.goto('/')
+    await expect(page.getByText(MOCK_ALERTS[0].summary)).toBeVisible()
+    await expect(page.getByText(older.summary)).toHaveCount(0)
+  })
+
   test('LIVE indicator is visible', async ({ page }) => {
     await page.goto('/')
     await expect(page.getByText('LIVE', { exact: true })).toBeVisible()

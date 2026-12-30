@@ -2,7 +2,7 @@ import logging
 from fastapi import APIRouter, HTTPException, Query
 from .models import AskRequest, SummarizeRequest, LLMAnswer, RiskSummary
 from .rag_pipeline import answer_question, summarize_company
-from .inference_client import get_inference_client
+from .inference_client import model_name
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -15,7 +15,7 @@ async def ask(req: AskRequest):
     """
     Retrieval-augmented financial Q&A.
     Fetches relevant chunks from Layer 3, builds a grounded prompt,
-    and returns the fine-tuned Llama 3.2 answer with citations.
+    and returns the chat model's answer with citations.
     """
     try:
         return await answer_question(req)
@@ -60,4 +60,4 @@ async def analyze_ticker(
 
 @router.get("/health")
 async def health():
-    return {"status": "ok", "service": "llm-engine", "model": "llama-32-finsight-ft"}
+    return {"status": "ok", "service": "llm-engine", "model": model_name()}

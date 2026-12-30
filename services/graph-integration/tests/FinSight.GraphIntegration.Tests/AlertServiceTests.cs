@@ -67,6 +67,55 @@ public class AlertServiceTests : IDisposable
         alerts[0].Ticker.Should().Be("AAPL");
     }
 
+    private static RiskAlert ScanAlert(double score = 7.2, string type = "HIGH_RISK", params string[] factors) => new()
+    {
+        Ticker = "TSLA", CompanyName = "Tesla", AlertType = type, Summary = "Test",
+        RiskScore = score, RiskFactors = factors.Length > 0 ? [.. factors] : ["a", "b"],
+    };
+
+    [Fact]
+    public async Task IsRepeatAsync_FirstAlertForTicker_IsNotARepeat()
+    {
+        _db.RiskAlerts.Add(new RiskAlert { Ticker = "GS", CompanyName = "Goldman", AlertType = "HIGH_RISK",
+            Summary = "Test", RiskScore = 7.2, RiskFactors = ["a", "b"] });
+        await _db.SaveChangesAsync();
+
+        (await _service.IsRepeatAsync(ScanAlert())).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task IsRepeatAsync_UnchangedRisk_IsARepeatHoweverOldTheLastAlertIs()
+    {
+        var last = ScanAlert();
+        last.DetectedAt = DateTime.UtcNow.AddDays(-3);
+        _db.RiskAlerts.Add(last);
+        await _db.SaveChangesAsync();
+
+        (await _service.IsRepeatAsync(ScanAlert(factors: ["b", "a"]))).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task IsRepeatAsync_ChangedScoreTypeOrFactors_IsNotARepeat()
+    {
+        _db.RiskAlerts.Add(ScanAlert());
+        await _db.SaveChangesAsync();
+
+        (await _service.IsRepeatAsync(ScanAlert(score: 7.5))).Should().BeFalse();
+        (await _service.IsRepeatAsync(ScanAlert(type: "ELEVATED_RISK"))).Should().BeFalse();
+        (await _service.IsRepeatAsync(ScanAlert(factors: ["a", "b", "c"]))).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task IsRepeatAsync_ComparesWithTheLatestAlertOnly()
+    {
+        var older = ScanAlert();
+        older.DetectedAt = DateTime.UtcNow.AddHours(-2);
+        _db.RiskAlerts.AddRange(older, ScanAlert(score: 8.0));
+        await _db.SaveChangesAsync();
+
+        (await _service.IsRepeatAsync(ScanAlert())).Should().BeFalse();
+    }
+
     [Fact]
     public async Task SaveAnalysisResultAsync_PersistsResult()
     {

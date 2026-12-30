@@ -1,6 +1,6 @@
 # FinSight — Enterprise Financial Intelligence Platform
 
-> 10-layer AI platform for financial risk intelligence. The pipeline supports ingesting news and SEC filings via Kafka, extracts entities with spaCy NLP, builds a Neo4j knowledge graph, and includes multi-agent AI analysts built on Semantic Kernel + MCP. Runs locally as 19 Docker containers with OpenTelemetry observability, on a hand-curated demo dataset of 10 companies.
+> 10-layer AI platform for financial risk intelligence. The pipeline supports ingesting news and SEC filings via Kafka, extracts entities with spaCy NLP, builds a Neo4j knowledge graph, and includes multi-agent AI analysts built on Semantic Kernel + MCP. Runs locally as 19 Docker containers with OpenTelemetry observability, on a hand-curated demo dataset of 10 companies, with a source and date for every risk factor, company link and alert, and illustrative risk scores.
 
 ---
 
@@ -13,7 +13,7 @@
 | LLM answers and AI agents | Code written; **needs Azure OpenAI / AI Foundry keys**. Without them the services start but can't generate answers |
 | Document search | Code written; **needs Azure AI Search and Azure OpenAI embedding keys** |
 | Teams alerts and Microsoft 365 calendar | Code written; needs Microsoft Graph credentials |
-| Llama 3.2 fine-tuning | Job script and sample data included, **not run**. There is no fine-tuned model |
+| Llama 3.2 fine-tuning | Job script and sample data included, but the script **doesn't currently run**: the installed `azure-ai-ml` version fails to import and has no `FineTuningJob` class. There is no fine-tuned model |
 | AKS and Azure Container Apps | Manifests, Bicep files and a deploy workflow are written, **not deployed**. The deploy workflow fails without Azure credentials |
 
 ---
@@ -21,10 +21,10 @@
 ## Screenshots
 
 ### Risk dashboard
-![FinSight dashboard with watched companies, risk scores and sample alerts](docs/screenshots/dashboard-overview.png)
+![FinSight dashboard with watched companies, illustrative risk scores and alerts](docs/screenshots/dashboard-overview.png)
 
 ### Knowledge graph (Neo4j)
-![Neo4j graph of 90 nodes and 115 relationships](docs/screenshots/neo4j-graph.png)
+![Neo4j graph of 71 nodes and 89 relationships](docs/screenshots/neo4j-graph.png)
 
 ### Monitoring (Grafana)
 ![Grafana dashboard with service status, latency, request rates and risk scores](docs/screenshots/grafana-dashboard.png)
@@ -48,7 +48,7 @@
 ├─────────────────────────────────────────────────────────────────────┤
 │  Layer 0  │  Apache Kafka + Zookeeper   │  Real-time event streams  │
 │  Layer 1  │  spaCy NLP Pipeline         │  Entity extraction & NER  │
-│  Layer 2  │  Neo4j Knowledge Graph      │  90 nodes · 115 edges     │
+│  Layer 2  │  Neo4j Knowledge Graph      │  71 nodes · 89 edges     │
 │  Layer 3  │  Azure AI Search            │  Hybrid search, needs keys│
 │  Layer 4  │  Azure OpenAI (GPT-4o)      │  RAG engine, needs keys   │
 │  Layer 5  │  Semantic Kernel + MCP      │  Multi-agent orchestration│
@@ -60,7 +60,7 @@
 └─────────────────────────────────────────────────────────────────────┘
 ```
 
-**Layer 4:** RAG engine; fine-tuning job script included, not run.
+**Layer 4:** RAG engine. A fine-tuning job script is included, but it doesn't currently run.
 
 **Data flow (with Azure keys configured):**  
 Kafka topics → spaCy entity extraction → Neo4j graph writes → Azure AI Search indexing → Semantic Kernel agents query graph + retrieval → GPT-4o generates analysis → React dashboard
@@ -95,22 +95,26 @@ Kafka topics → spaCy entity extraction → Neo4j graph writes → Azure AI Sea
 
 ## Knowledge Graph
 
-Seeded with a hand-curated demo dataset with illustrative risk scores. The companies are real, but the figures were written by hand, not extracted from filings, and shouldn't be relied on:
+Seeded by [`scripts/seed_neo4j.py`](scripts/seed_neo4j.py) with a small, hand-curated demo dataset:
 
 - **10 companies tracked:** AAPL, NVDA, JPM, GS, MSFT, AMZN, BAC, TSLA, META, BRK.B
-- **90 nodes:** Company, RiskFactor, Regulator, Alert node types
-- **115 relationships:** HAS_RISK (50), REGULATED_BY (43), RELATED_TO (14), HAS_ALERT (8)
-- **50 risk factors** written by hand for the demo
-- **22 regulators,** including SEC, FTC, Federal Reserve, CFPB, NHTSA and EU DMA
-- **8 sample alerts** loosely based on news events (NHTSA Tesla investigation, EU DMA proceedings, etc.)
+- **71 nodes:** Company (10), RiskFactor (33), Regulator (20), Alert (8)
+- **89 relationships:** HAS_RISK (33), REGULATED_BY (38), RELATED_TO (10), HAS_ALERT (8)
+
+**Sources.** Every risk factor, regulator link, company link and alert stores a `source_url` and an `as_of` date in Neo4j. They were picked by hand from company reports, regulators and news coverage, not extracted from filings by the pipeline. They are snapshots, mostly from 2023 and 2024, and aren't updated.
+
+**Illustrative values.** The risk scores and alert severities were made up for the demo. They aren't calculated from anything, and the alerts service raises its alerts from those scores.
 
 Query the graph at `http://localhost:7474` with credentials `neo4j / finsight_local`:
 ```cypher
 // View full risk network
 MATCH (c:Company)-[r]->(n) RETURN c, r, n
 
-// Find companies with active alerts
-MATCH (c:Company)-[:HAS_ALERT]->(a:Alert) RETURN c.name, a.title, a.severity
+// Alerts with their sources
+MATCH (c:Company)-[:HAS_ALERT]->(a:Alert) RETURN c.name, a.title, a.as_of, a.source_url
+
+// Risk factors with their sources
+MATCH (c:Company)-[:HAS_RISK]->(r:RiskFactor) RETURN c.ticker, r.description, r.as_of, r.source_url
 
 // Regulatory exposure
 MATCH (reg:Regulator)-[:REGULATED_BY]-(c:Company)
@@ -247,4 +251,4 @@ FinSight/
 - **Graceful degradation** — all services start without external credentials (Azure keys optional); core graph + NLP functions run fully locally
 - **Independent health** — each service exposes `/health`; the gateway combines them and reports `degraded` when one is down
 - **Prometheus-native metrics** — `prometheus_client` mounted directly at `/metrics` on every Python service, independent of OTel wiring
-- **Demo data, clearly labelled** — Neo4j is seeded with a hand-curated dataset with illustrative risk scores, so the graph and dashboard work without external feeds
+- **Demo data, clearly labelled** — Neo4j is seeded with a hand-curated dataset. Its risk factors, links and alerts each have a source and date, and the risk scores are marked illustrative. The graph and dashboard work without external feeds

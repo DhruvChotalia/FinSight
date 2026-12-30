@@ -10,7 +10,8 @@ namespace FinSight.GraphIntegration.Services;
 
 /// <summary>
 /// Background IHostedService that:
-/// 1. Polls the agent orchestrator every N minutes for high-risk companies
+/// 1. Polls the knowledge graph every N minutes for high-risk companies, and
+///    alerts only when a company's risk changed since its last alert
 /// 2. Saves alerts to PostgreSQL via EF Core
 /// 3. Posts Teams notifications for critical alerts (score >= 7.0)
 /// 4. Pushes real-time events to the React dashboard via SignalR
@@ -104,13 +105,7 @@ public class AgentTriggerService(
             .Where(s => !string.IsNullOrEmpty(s))
             .ToList();
 
-        // Only fire alert if risk score is elevated and not already alerted in last hour
         if (riskScore < 5.0) return;
-
-        var recentAlert = await db.RiskAlerts
-            .Where(a => a.Ticker == ticker && a.DetectedAt > DateTime.UtcNow.AddHours(-1))
-            .AnyAsync(ct);
-        if (recentAlert) return;
 
         var alertType = riskScore >= 7.0 ? "HIGH_RISK" : "ELEVATED_RISK";
         var alert = new RiskAlert
@@ -118,10 +113,13 @@ public class AgentTriggerService(
             Ticker = ticker,
             CompanyName = companyName,
             AlertType = alertType,
-            Summary = $"{companyName} has a risk score of {riskScore:F1}/10 with {riskFactors.Count} active risk factors.",
+            Summary = $"{companyName} has an illustrative risk score of {riskScore:F1}/10 with {riskFactors.Count} risk factors on record.",
             RiskScore = riskScore,
             RiskFactors = riskFactors,
         };
+
+        // Scans repeat, so only alert when something changed since the last alert
+        if (await alertService.IsRepeatAsync(alert, ct)) return;
 
         // Persist to PostgreSQL
         db.RiskAlerts.Add(alert);

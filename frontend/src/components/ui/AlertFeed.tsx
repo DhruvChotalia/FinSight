@@ -56,17 +56,29 @@ function AlertRow({ alert }: { alert: RiskAlert }) {
 interface Props {
   initialAlerts?: RiskAlert[]
   maxHeight?: string
+  /** Show only each company's newest alert of a type, not the ones it replaced. */
+  latestOnly?: boolean
 }
 
-export function AlertFeed({ initialAlerts = [], maxHeight = 'max-h-96' }: Props) {
+export function AlertFeed({ initialAlerts = [], maxHeight = 'max-h-96', latestOnly = false }: Props) {
   const liveAlerts = useAlertStore((s) => s.alerts)
-  const allAlerts = [...liveAlerts, ...initialAlerts].slice(0, 50)
+  let allAlerts = [...liveAlerts, ...initialAlerts]
+  if (latestOnly) {
+    const newest = new Map<string, RiskAlert>()
+    for (const a of allAlerts) {
+      const key = `${a.ticker}|${a.alertType}`
+      const seen = newest.get(key)
+      if (!seen || new Date(a.detectedAt) > new Date(seen.detectedAt)) newest.set(key, a)
+    }
+    allAlerts = [...newest.values()]
+  }
+  allAlerts = allAlerts.slice(0, 50)
 
   if (allAlerts.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-12 text-text-muted">
         <Shield className="w-8 h-8 mb-3 opacity-30" />
-        <p className="text-sm">No alerts — all systems nominal</p>
+        <p className="text-sm">No alerts in this period</p>
       </div>
     )
   }

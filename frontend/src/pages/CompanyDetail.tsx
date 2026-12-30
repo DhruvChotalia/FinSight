@@ -23,7 +23,7 @@ export default function CompanyDetail() {
   // Radar data from risk factors (top 6)
   const radarData = profile?.riskFactors.slice(0, 6).map((f, i) => ({
     factor: f.length > 16 ? f.slice(0, 16) + '…' : f,
-    // Simulated exposure weight — in production would come from relationship weight
+    // Made-up weight: the graph doesn't store one
     weight: Math.max(2, 10 - i * 1.2),
   })) ?? []
 
@@ -67,16 +67,16 @@ export default function CompanyDetail() {
 
         {/* Risk gauge */}
         <div className="panel p-6 flex flex-col items-center justify-center gap-2">
-          <span className="stat-label mb-2">Composite Risk Score</span>
+          <span className="stat-label mb-2">Risk Score (Illustrative)</span>
           <RiskScoreGauge score={profile.riskScore} size="lg" />
           <p className="text-xs text-text-muted text-center mt-1">
-            Based on {profile.riskFactors.length} factors & {profile.regulatoryExposures.length} regulatory exposures
+            Made up for the demo, not calculated
           </p>
         </div>
 
         {/* Risk factor radar */}
         <div className="panel p-4 md:col-span-2">
-          <h2 className="stat-label mb-3">Risk Factor Radar</h2>
+          <h2 className="stat-label mb-3">Risk Factor Radar (Illustrative Weights)</h2>
           {radarData.length > 0 ? (
             <ResponsiveContainer width="100%" height={200}>
               <RadarChart data={radarData} margin={{ top: 10, right: 30, bottom: 10, left: 30 }}>
