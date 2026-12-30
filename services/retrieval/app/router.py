@@ -1,6 +1,7 @@
 import logging
 import time
 from azure.core.exceptions import AzureError
+from neo4j.exceptions import DriverError, Neo4jError
 from fastapi import APIRouter, HTTPException, Query
 from .models import ProcessedDocument, SearchResponse
 from .instrumentation import search_duration, search_requests
@@ -34,28 +35,21 @@ async def search(
     q: str = Query(..., min_length=2, description="Search query"),
     top: int = Query(default=10, ge=1, le=50),
     ticker: str | None = Query(default=None, description="Filter by ticker symbol (e.g. AAPL)"),
-    source_type: str | None = Query(default=None, description="Filter by source: news | filing"),
+    source_type: str | None = Query(default=None, description="Filter by source: news | sec-filing"),
     date_from: str | None = Query(default=None, description="ISO 8601 date lower bound"),
     date_to: str | None = Query(default=None, description="ISO 8601 date upper bound"),
     mode: str = Query(default="hybrid", description="Search mode: hybrid | vector | keyword"),
-    semantic: bool = Query(default=True, description="Enable Azure semantic reranking (hybrid mode only)"),
+    semantic: bool = Query(default=True, description="Enable semantic reranking (hybrid mode on Azure AI Search only)"),
 ):
     search_requests.add(1, {"mode": mode})
     start = time.perf_counter()
+    filters = dict(ticker=ticker, source_type=source_type, date_from=date_from, date_to=date_to)
     if mode == "vector":
-        response = await vector_search(q, top=top, ticker=ticker, source_type=source_type)
+        response = await vector_search(q, top=top, **filters)
     elif mode == "keyword":
-        response = await keyword_search(q, top=top, ticker=ticker, source_type=source_type)
+        response = await keyword_search(q, top=top, **filters)
     else:
-        response = await hybrid_search(
-            q,
-            top=top,
-            ticker=ticker,
-            source_type=source_type,
-            date_from=date_from,
-            date_to=date_to,
-            semantic=semantic,
-        )
+        response = await hybrid_search(q, top=top, semantic=semantic, **filters)
     # Successful round trips only: a failed call says nothing about search latency.
     search_duration.record((time.perf_counter() - start) * 1000, {"mode": mode})
     return response
@@ -67,9 +61,9 @@ async def search(
 async def index_stats():
     try:
         return await get_index_stats()
-    except AzureError as e:
-        log.warning("Azure AI Search unavailable for index stats: %s", e)
-        raise HTTPException(status_code=503, detail="Azure AI Search is unavailable")
+    except (AzureError, DriverError, Neo4jError) as e:
+        log.warning("Search store unavailable for index stats: %s", e)
+        raise HTTPException(status_code=503, detail="The search store is unavailable")
 
 
 # ── Health ────────────────────────────────────────────────────────────────────

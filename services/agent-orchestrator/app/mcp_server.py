@@ -113,9 +113,11 @@ async def call_tool(name: str, arguments: dict) -> list[types.TextContent]:
                 d = r.json()
                 text = (
                     f"Company: {d['companyName']} ({d['ticker']})\n"
-                    f"Risk Score: {d['riskScore']}/10\n"
+                    f"Illustrative risk score (demo value, not calculated): {d['riskScore']}/10\n"
                     f"Risk Factors: {', '.join(d['riskFactors'])}\n"
-                    f"Regulators: {', '.join(d['regulatoryExposures'])}\n"
+                    f"Regulated by: {', '.join(d['regulatoryExposures']) or 'none recorded'}\n"
+                    f"Regulators and rules mentioned in its documents (not necessarily its regulators): "
+                    f"{', '.join(d.get('mentionedRegulators', [])) or 'none recorded'}\n"
                     f"Persons: {', '.join(d['associatedPersons'])}\n"
                     f"Documents: {d['documentCount']}"
                 )

@@ -29,9 +29,11 @@ class GraphPlugin:
             data = r.json()
             lines = [
                 f"Company: {data['companyName']} ({data['ticker']})",
-                f"Risk Score: {data['riskScore']}/10",
+                f"Illustrative risk score (demo value, not calculated): {data['riskScore']}/10",
                 f"Risk Factors: {', '.join(data['riskFactors']) or 'none recorded'}",
-                f"Regulatory Exposures: {', '.join(data['regulatoryExposures']) or 'none recorded'}",
+                f"Regulated by: {', '.join(data['regulatoryExposures']) or 'none recorded'}",
+                f"Regulators and rules mentioned in its documents (not necessarily its regulators): "
+                f"{', '.join(data.get('mentionedRegulators', [])) or 'none recorded'}",
                 f"Associated Persons: {', '.join(data['associatedPersons']) or 'none recorded'}",
                 f"Documents in Graph: {data['documentCount']}",
             ]

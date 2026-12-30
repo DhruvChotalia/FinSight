@@ -3,6 +3,7 @@ services:
   zookeeper:
     image: confluentinc/cp-zookeeper:7.6.0
     container_name: finsight-zookeeper
+    restart: unless-stopped
     environment:
       ZOOKEEPER_CLIENT_PORT: 2181
       ZOOKEEPER_TICK_TIME: 2000
@@ -12,6 +13,7 @@ services:
   kafka:
     image: confluentinc/cp-kafka:7.6.0
     container_name: finsight-kafka
+    restart: unless-stopped
     depends_on:
       - zookeeper
     ports:
@@ -28,6 +30,7 @@ services:
   kafka-ui:
     image: provectuslabs/kafka-ui:latest
     container_name: finsight-kafka-ui
+    restart: unless-stopped
     depends_on:
       - kafka
     ports:
@@ -40,6 +43,7 @@ services:
   neo4j:
     image: neo4j:5.18.0
     container_name: finsight-neo4j
+    restart: unless-stopped
     ports:
       - "7474:7474"   # Browser UI
       - "7687:7687"   # Bolt protocol
@@ -55,6 +59,7 @@ services:
   postgres:
     image: postgres:16
     container_name: finsight-postgres
+    restart: unless-stopped
     ports:
       - "5433:5432"
     environment:
@@ -68,6 +73,7 @@ services:
   redis:
     image: redis:7-alpine
     container_name: finsight-redis
+    restart: unless-stopped
     ports:
       - "6379:6379"
 
@@ -83,6 +89,8 @@ services:
       - ./services/observability:/app/services/observability:ro
     env_file:
       - ./services/knowledge-graph/.env.example
+      - path: ./services/knowledge-graph/.env
+        required: false
     depends_on:
       - neo4j
     restart: unless-stopped
@@ -97,6 +105,8 @@ services:
       - "8006:8006"
     env_file:
       - ./services/graph-integration/.env.example
+      - path: ./services/graph-integration/.env
+        required: false
     environment:
       ASPNETCORE_URLS: http://+:8006
     depends_on:
@@ -117,6 +127,8 @@ services:
       - ./services/observability:/app/services/observability:ro
     env_file:
       - ./services/agent-orchestrator/.env.example
+      - path: ./services/agent-orchestrator/.env
+        required: false
     depends_on:
       - llm-engine
       - retrieval
@@ -135,6 +147,8 @@ services:
       - ./services/observability:/app/services/observability:ro
     env_file:
       - ./services/llm-engine/.env.example
+      - path: ./services/llm-engine/.env
+        required: false
     depends_on:
       - retrieval
       - knowledge-graph
@@ -152,6 +166,8 @@ services:
       - ./services/observability:/app/services/observability:ro
     env_file:
       - ./services/retrieval/.env.example
+      - path: ./services/retrieval/.env
+        required: false
     restart: unless-stopped
 
   # ─── NLP Pipeline (Layer 1) ──────────────────────────────────────────────
@@ -166,8 +182,40 @@ services:
       - ./services/observability:/app/services/observability:ro
     env_file:
       - ./services/nlp-pipeline/.env.example
+      - path: ./services/nlp-pipeline/.env
+        required: false
     depends_on:
       - kafka
+    restart: unless-stopped
+
+  # ─── SEC filing ingestion (Layer 0): docker compose --profile ingestion up ─
+  sec-producer:
+    build:
+      context: ./services/ingestion/producers
+    container_name: finsight-sec-producer
+    profiles: ["ingestion"]
+    env_file:
+      - ./services/ingestion/producers/.env.example
+      - path: ./services/ingestion/producers/.env
+        required: false
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+    depends_on:
+      - kafka
+      - kafka-consumer
+    restart: on-failure:3
+
+  kafka-consumer:
+    build:
+      context: ./services/ingestion/kafka-consumer
+    container_name: finsight-kafka-consumer
+    profiles: ["ingestion"]
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      NLP_SERVICE_URL: http://nlp-pipeline:8001
+    depends_on:
+      - kafka
+      - nlp-pipeline
     restart: unless-stopped
 
   # ─── API Gateway (Layer 8) ───────────────────────────────────────────────

@@ -98,8 +98,8 @@ class TestRiskProfile:
         await graph_client.post("/ingest", json=sample_document)
         resp = await graph_client.get("/company/AAPL/risk-profile")
         data = resp.json()
-        assert "SEC" in data["regulatoryExposures"]
-        assert "FTC" in data["regulatoryExposures"]
+        assert {"SEC", "FTC"} <= set(data["mentionedRegulators"])
+        assert data["regulatoryExposures"] == []   # a mention doesn't mean "regulated by"
 
     async def test_unknown_ticker_returns_404(self, graph_client: AsyncClient):
         resp = await graph_client.get("/company/ZZZZZ/risk-profile")

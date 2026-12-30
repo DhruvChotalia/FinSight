@@ -1,8 +1,7 @@
 name: FinSight CD — Build, Push, Deploy
 
+# Manual only: needs Azure credentials in the repository secrets
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
     inputs:
       environment:

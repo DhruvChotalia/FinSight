@@ -1,5 +1,5 @@
 """
-PlannerAgent — uses Semantic Kernel FunctionChoiceBehavior.Auto to let GPT-4o
+PlannerAgent — uses Semantic Kernel FunctionChoiceBehavior.Auto to let the model
 dynamically decide which tools to call and in what order for complex queries.
 
 This is the most flexible agent: no hardcoded tool sequence. The LLM reasons
@@ -10,8 +10,8 @@ and iterates until it has enough context to answer.
 import logging
 import os
 from semantic_kernel import Kernel
-from semantic_kernel.contents import ChatHistory
-from ..kernel_factory import get_auto_execution_settings
+from semantic_kernel.contents import ChatHistory, FunctionCallContent, FunctionResultContent
+from ..kernel_factory import SERVICE_ID, get_auto_execution_settings
 from ..models import AgentStepResult, OrchestrateResponse
 
 log = logging.getLogger(__name__)
@@ -20,7 +20,7 @@ PLANNER_SYSTEM_PROMPT = """You are FinSight Planner, an autonomous financial int
 
 You have access to three tool groups:
 - Graph.*      — query the Neo4j knowledge graph (risk profiles, company connections, paths)
-- Retrieval.*  — search the Azure AI Search document store (SEC filings, news)
+- Retrieval.*  — search the document store (SEC filings, news)
 - Analysis.*   — call the LLM for deep analysis and summaries
 
 For any financial question:
@@ -32,6 +32,26 @@ For any financial question:
 Always cite your sources by tool and query."""
 
 
+def _steps_from_history(history: ChatHistory) -> list[AgentStepResult]:
+    """The kernel adds every tool call and its result to the chat history as it runs them."""
+    calls: dict[str, FunctionCallContent] = {}
+    steps: list[AgentStepResult] = []
+    for message in history.messages:
+        for item in message.items:
+            if isinstance(item, FunctionCallContent):
+                calls[item.id] = item
+            elif isinstance(item, FunctionResultContent):
+                call = calls.get(item.id)
+                steps.append(AgentStepResult(
+                    step=len(steps) + 1,
+                    toolCalled=f"{item.plugin_name}.{item.function_name}",
+                    toolInput=(call.parse_arguments() or {}) if call else {},
+                    toolOutput=str(item.result),
+                    reasoning="Chosen by the planner model",
+                ))
+    return steps
+
+
 async def run_planner(
     kernel: Kernel,
     query: str,
@@ -40,7 +60,7 @@ async def run_planner(
 ) -> OrchestrateResponse:
     """
     Auto-planning loop using SK FunctionChoiceBehavior.Auto.
-    GPT-4o selects and calls tools until it has a complete answer.
+    The model selects and calls tools until it has a complete answer.
     """
     history = ChatHistory()
     history.add_system_message(PLANNER_SYSTEM_PROMPT)
@@ -51,7 +71,7 @@ async def run_planner(
     history.add_user_message(user_msg)
 
     settings = get_auto_execution_settings(max_iterations=max_iterations)
-    chat_service = kernel.get_service("azure-gpt4o")
+    chat_service = kernel.get_service(SERVICE_ID)
 
     log.info("Planner starting for query: %s", query[:80])
 
@@ -61,36 +81,14 @@ async def run_planner(
         kernel=kernel,
     )
 
-    # Reconstruct steps from function call metadata in the response
-    steps: list[AgentStepResult] = []
-    tools_invoked: list[str] = []
-    final_answer = ""
-
-    for i, msg in enumerate(response):
-        content = str(msg)
-        if hasattr(msg, "metadata") and msg.metadata:
-            tool_calls = msg.metadata.get("tool_calls", [])
-            for tc in tool_calls:
-                tool_name = f"{tc.get('plugin', 'Unknown')}.{tc.get('function', 'unknown')}"
-                tools_invoked.append(tool_name)
-                steps.append(AgentStepResult(
-                    step=len(steps) + 1,
-                    toolCalled=tool_name,
-                    toolInput=tc.get("arguments", {}),
-                    toolOutput=tc.get("output", ""),
-                    reasoning=tc.get("reasoning", "Auto-selected by planner"),
-                ))
-        else:
-            final_answer = content
-
-    if not final_answer and response:
-        final_answer = str(response[-1])
+    steps = _steps_from_history(history)
+    final_answer = str(response[-1]) if response else ""
 
     return OrchestrateResponse(
         query=query,
         answer=final_answer,
         agentUsed="planner",
         steps=steps,
-        toolsInvoked=list(dict.fromkeys(tools_invoked)),   # deduplicated, order-preserving
+        toolsInvoked=list(dict.fromkeys(s.toolCalled for s in steps)),   # deduplicated, order-preserving
         totalSteps=len(steps),
     )

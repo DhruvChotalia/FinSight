@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        service: [ingestion/producers, nlp-pipeline, knowledge-graph, retrieval, agents, gateway]
+        service: [ingestion/producers, nlp-pipeline, knowledge-graph, retrieval, llm-engine, agent-orchestrator, gateway]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

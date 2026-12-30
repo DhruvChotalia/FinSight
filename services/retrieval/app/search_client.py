@@ -18,6 +18,8 @@ from azure.search.documents.indexes.models import (
 )
 from azure.core.credentials import AzureKeyCredential
 
+from . import neo4j_search
+
 log = logging.getLogger(__name__)
 
 _search_client: SearchClient | None = None
@@ -25,6 +27,14 @@ _index_client: SearchIndexClient | None = None
 
 INDEX_NAME = os.getenv("AZURE_SEARCH_INDEX_NAME", "finsight-documents")
 VECTOR_DIMENSIONS = 1536  # text-embedding-3-small output dimensions
+
+
+def search_provider() -> str:
+    """Where chunks are stored and searched: neo4j (free, local) or azure."""
+    name = os.getenv("SEARCH_PROVIDER", "azure").strip().lower()
+    if name not in ("neo4j", "azure"):
+        raise ValueError(f"SEARCH_PROVIDER must be neo4j or azure, not {name!r}")
+    return name
 
 
 def is_configured() -> bool:
@@ -59,7 +69,11 @@ def get_index_client() -> SearchIndexClient:
 
 
 async def ensure_index_exists() -> None:
-    """Create the Azure AI Search index if it doesn't already exist."""
+    """Create the search index if it doesn't already exist."""
+    if search_provider() == "neo4j":
+        await neo4j_search.ensure_index_exists()
+        return
+
     client = get_index_client()
     existing = [name async for name in client.list_index_names()]
     if INDEX_NAME in existing:
@@ -116,6 +130,7 @@ async def ensure_index_exists() -> None:
 
 async def close_clients() -> None:
     global _search_client, _index_client
+    await neo4j_search.close()
     if _search_client:
         await _search_client.close()
         _search_client = None

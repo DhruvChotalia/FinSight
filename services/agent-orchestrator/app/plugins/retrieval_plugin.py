@@ -7,7 +7,7 @@ RETRIEVAL_URL = os.getenv("RETRIEVAL_SERVICE_URL", "http://retrieval:8003")
 
 class RetrievalPlugin:
     """
-    Semantic Kernel plugin — wraps Layer 3 Azure AI Search hybrid retrieval.
+    Semantic Kernel plugin — wraps Layer 3 hybrid document retrieval.
     The planner calls these when it needs raw document evidence or news context.
     """
 
@@ -79,11 +79,11 @@ class RetrievalPlugin:
 
     @kernel_function(
         name="get_index_stats",
-        description="Get the total number of document chunks indexed in Azure AI Search.",
+        description="Get the total number of document chunks in the search index.",
     )
     async def get_index_stats(self) -> str:
         async with httpx.AsyncClient(timeout=10.0) as client:
             r = await client.get(f"{RETRIEVAL_URL}/index/stats")
             r.raise_for_status()
         d = r.json()
-        return f"Azure AI Search index '{d['indexName']}': {d['chunkCount']} chunks indexed"
+        return f"Search index '{d['indexName']}': {d['chunkCount']} chunks indexed"

@@ -34,7 +34,7 @@ app = FastAPI(
     description=(
         "Layer 5 â€” Semantic Kernel + MCP multi-agent orchestration. "
         "GPT-4o planner with FunctionChoiceBehavior.Auto dynamically selects from "
-        "Graph (Neo4j), Retrieval (Azure AI Search), and Analysis (Llama 3.2) plugins. "
+        "Graph (Neo4j), Retrieval (document search), and Analysis (LLM engine) plugins. "
         "MCP server exposes all tools to external agents."
     ),
     version="0.1.0",

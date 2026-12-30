@@ -3,7 +3,7 @@ import os
 import httpx
 from fastapi import APIRouter, HTTPException, BackgroundTasks
 from .models import FinancialEvent, ProcessedDocument
-from .extractor import extract_entities, extract_relations
+from .extractor import extract_entities, extract_relations, keep_filing_entities
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -15,7 +15,7 @@ RETRIEVAL_SERVICE_URL = os.getenv("RETRIEVAL_SERVICE_URL", "http://localhost:800
 async def forward_downstream(doc: ProcessedDocument):
     """Send processed document to graph service and retrieval service in parallel."""
     payload = doc.model_dump()
-    async with httpx.AsyncClient(timeout=15.0) as client:
+    async with httpx.AsyncClient(timeout=600.0) as client:
         for url, name in [
             (f"{GRAPH_SERVICE_URL}/ingest", "graph-service"),
             (f"{RETRIEVAL_SERVICE_URL}/index", "retrieval-service"),
@@ -34,6 +34,8 @@ async def process_document(event: FinancialEvent, background_tasks: BackgroundTa
         raise HTTPException(status_code=422, detail="rawContent is empty")
 
     entities = extract_entities(event.rawContent)
+    if event.source == "sec-filing" and event.ticker:
+        entities = keep_filing_entities(entities, event.ticker)
     relations = extract_relations(entities, event.ticker)
 
     doc = ProcessedDocument(

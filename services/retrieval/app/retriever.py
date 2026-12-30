@@ -1,9 +1,10 @@
 import logging
 from azure.search.documents.models import VectorizedQuery
 from azure.search.documents.aio import SearchClient
+from . import neo4j_search
 from .models import SearchResult, SearchResponse
 from .embeddings import embed_query
-from .search_client import INDEX_NAME, get_search_client, is_configured
+from .search_client import INDEX_NAME, get_search_client, is_configured, search_provider
 
 log = logging.getLogger(__name__)
 
@@ -38,6 +39,11 @@ def _parse_result(r: dict, mode: str) -> SearchResult:
     )
 
 
+def _neo4j_response(query: str, rows: list[dict], mode: str) -> SearchResponse:
+    results = [_parse_result({**row["chunk"], "@search.score": row["score"]}, mode) for row in rows]
+    return SearchResponse(query=query, results=results, totalCount=len(results), searchMode=mode)
+
+
 async def hybrid_search(
     query: str,
     top: int = 10,
@@ -48,12 +54,18 @@ async def hybrid_search(
     semantic: bool = True,
 ) -> SearchResponse:
     """
-    Hybrid search: BM25 keyword search + HNSW vector search, optionally with
-    Azure AI Search semantic reranking on top.
+    Hybrid search: BM25 keyword search + vector search, merged by rank. On Azure AI
+    Search, semantic reranking can be added on top; Neo4j has no such reranker.
 
     This is the primary search mode for the agent layer — returns the best of
-    keyword and dense retrieval, then re-ranks by semantic relevance.
+    keyword and dense retrieval.
     """
+    if search_provider() == "neo4j":
+        filters = (ticker, source_type, date_from, date_to)
+        by_word = await neo4j_search.keyword(query, top * 2, *filters)
+        by_meaning = await neo4j_search.vector(await embed_query(query), top * 2, *filters)
+        return _neo4j_response(query, neo4j_search.fuse([by_word, by_meaning], top), "hybrid")
+
     client: SearchClient = get_search_client()
     odata_filter = _build_filter(ticker, source_type, date_from, date_to)
 
@@ -95,10 +107,16 @@ async def vector_search(
     top: int = 10,
     ticker: str | None = None,
     source_type: str | None = None,
+    date_from: str | None = None,
+    date_to: str | None = None,
 ) -> SearchResponse:
     """Pure vector (ANN) search — good for semantic similarity without keyword matching."""
+    if search_provider() == "neo4j":
+        rows = await neo4j_search.vector(await embed_query(query), top, ticker, source_type, date_from, date_to)
+        return _neo4j_response(query, rows, "vector")
+
     client: SearchClient = get_search_client()
-    odata_filter = _build_filter(ticker, source_type, None, None)
+    odata_filter = _build_filter(ticker, source_type, date_from, date_to)
 
     query_vector = await embed_query(query)
     vector_query = VectorizedQuery(
@@ -125,10 +143,16 @@ async def keyword_search(
     top: int = 10,
     ticker: str | None = None,
     source_type: str | None = None,
+    date_from: str | None = None,
+    date_to: str | None = None,
 ) -> SearchResponse:
     """Pure BM25 keyword search — fast, no embedding required."""
+    if search_provider() == "neo4j":
+        rows = await neo4j_search.keyword(query, top, ticker, source_type, date_from, date_to)
+        return _neo4j_response(query, rows, "keyword")
+
     client: SearchClient = get_search_client()
-    odata_filter = _build_filter(ticker, source_type, None, None)
+    odata_filter = _build_filter(ticker, source_type, date_from, date_to)
 
     results = []
     async for r in await client.search(
@@ -143,7 +167,10 @@ async def keyword_search(
 
 
 async def get_index_stats() -> dict:
-    """Return document count and index name from Azure AI Search."""
+    """Return the chunk count and index name from the search store."""
+    if search_provider() == "neo4j":
+        return {"indexName": neo4j_search.INDEX_NAME, "chunkCount": await neo4j_search.count(), "status": "ok"}
+
     if not is_configured():
         # No search service exists yet, so nothing can have been indexed.
         return {"indexName": INDEX_NAME, "chunkCount": 0, "status": "not_configured"}

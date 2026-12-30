@@ -6,9 +6,10 @@ from .instrumentation import set_risk_score, timed_query
 
 log = logging.getLogger(__name__)
 
-# The seed script (HAS_RISK, REGULATED_BY, RiskFactor.description) and the NLP
-# ingestion path (HAS_RISK_FACTOR, MENTIONED_WITH_REGULATOR, RiskFactor.name)
-# use different names for the same facts, so every query accepts both.
+# The seed script (HAS_RISK, RiskFactor.description) and the NLP ingestion path
+# (HAS_RISK_FACTOR, RiskFactor.name) use different names for the same facts, so
+# every query accepts both. REGULATED_BY and MENTIONED_WITH_REGULATOR are different
+# facts: a filing can mention a regulator that has no authority over the company.
 
 
 @timed_query("risk_profile")
@@ -19,13 +20,15 @@ async def get_risk_profile(driver: AsyncDriver, ticker: str) -> RiskProfile | No
             """
             MATCH (c:Company {ticker: $ticker})
             OPTIONAL MATCH (c)-[:HAS_RISK|HAS_RISK_FACTOR]->(r:RiskFactor)
-            OPTIONAL MATCH (c)-[:REGULATED_BY|MENTIONED_WITH_REGULATOR]->(reg:Regulator)
+            OPTIONAL MATCH (c)-[:REGULATED_BY]->(reg:Regulator)
+            OPTIONAL MATCH (c)-[:MENTIONED_WITH_REGULATOR]->(mentioned:Regulator)
             OPTIONAL MATCH (p:Person)-[:ASSOCIATED_WITH]->(c)
             OPTIONAL MATCH (d:Document)-[:MENTIONS_COMPANY]->(c)
             RETURN c.name AS name,
                    c.risk_score AS curatedScore,
                    collect(DISTINCT coalesce(r.name, r.description)) AS riskFactors,
                    collect(DISTINCT reg.name) AS regulators,
+                   collect(DISTINCT mentioned.name) AS mentionedRegulators,
                    collect(DISTINCT p.normalizedName) AS persons,
                    count(DISTINCT d) AS docCount
             """,
@@ -39,7 +42,8 @@ async def get_risk_profile(driver: AsyncDriver, ticker: str) -> RiskProfile | No
         if row["curatedScore"] is not None:
             risk_score = min(10.0, row["curatedScore"] / 10)
         else:
-            risk_score = min(10.0, len(row["riskFactors"]) * 1.5 + len(row["regulators"]) * 2.0)
+            all_regulators = set(row["regulators"]) | set(row["mentionedRegulators"])
+            risk_score = min(10.0, len(row["riskFactors"]) * 1.5 + len(all_regulators) * 2.0)
         risk_score = round(risk_score, 2)
         set_risk_score(ticker, risk_score)
         return RiskProfile(
@@ -47,6 +51,7 @@ async def get_risk_profile(driver: AsyncDriver, ticker: str) -> RiskProfile | No
             companyName=row["name"],
             riskFactors=row["riskFactors"],
             regulatoryExposures=row["regulators"],
+            mentionedRegulators=row["mentionedRegulators"],
             associatedPersons=row["persons"],
             documentCount=row["docCount"],
             riskScore=risk_score,
@@ -89,7 +94,8 @@ async def get_graph_stats(driver: AsyncDriver) -> GraphStats:
     async with driver.session() as session:
         result = await session.run(
             """
-            MATCH (n) WITH labels(n)[0] AS label, count(n) AS cnt
+            MATCH (n) WHERE NOT n:Chunk   // search data, stored beside the graph
+            WITH labels(n)[0] AS label, count(n) AS cnt
             RETURN label, cnt
             """
         )

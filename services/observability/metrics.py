@@ -64,7 +64,7 @@ search_requests = _meter.create_counter(
 
 search_duration = _meter.create_histogram(
     name="finsight.retrieval.search_duration",
-    description="Azure AI Search round-trip duration in milliseconds",
+    description="Search round-trip duration in milliseconds",
     unit="ms",
 )
 

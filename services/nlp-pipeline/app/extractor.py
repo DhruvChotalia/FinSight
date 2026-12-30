@@ -1,3 +1,4 @@
+import re
 import spacy
 from spacy.language import Language
 from spacy.pipeline import EntityRuler
@@ -92,7 +93,7 @@ def normalize_entity(text: str, label: str) -> str:
         lower = cleaned.lower()
         # Try to resolve org name to known company
         for fragment, ticker in COMPANY_TO_TICKER.items():
-            if fragment in lower:
+            if re.search(rf"\b{re.escape(fragment)}(?!\w)", lower):
                 return TICKER_MAP.get(ticker, cleaned)
 
     if label == "RISK_FACTOR":
@@ -124,6 +125,19 @@ def extract_entities(text: str) -> list[ExtractedEntity]:
         ))
 
     return entities
+
+
+def keep_filing_entities(entities: list[ExtractedEntity], source_ticker: str) -> list[ExtractedEntity]:
+    """
+    A filing describes the company that filed it. Keep that company, the risks and the
+    regulators. Other names in the text (suppliers, laws, defined terms) are mostly noise.
+    """
+    company = TICKER_MAP.get(source_ticker, source_ticker)
+    kept = [e for e in entities if e.label not in ("ORG", "TICKER", "PERSON")]
+    kept.append(ExtractedEntity(
+        text=source_ticker, label="TICKER", normalizedText=company, startChar=0, endChar=0,
+    ))
+    return kept
 
 
 def extract_relations(entities: list[ExtractedEntity], source_ticker: str | None) -> list[EntityRelation]:

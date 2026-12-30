@@ -116,7 +116,7 @@ export default function Dashboard() {
       {/* KPI strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <StatCard icon={Activity}   label="Knowledge Graph Nodes"  value={stats?.totalNodes ?? '—'}          sub={`${stats?.totalRelationships?.toLocaleString() ?? 0} relationships`} />
-        <StatCard icon={Database}   label="Indexed Chunks"         value={index?.chunkCount ?? '—'}          sub={index?.status === 'not_configured' ? 'Azure AI Search not connected' : 'Azure AI Search'} />
+        <StatCard icon={Database}   label="Indexed Chunks"         value={index?.chunkCount ?? '—'}          sub={index?.status === 'not_configured' ? 'Document search not connected' : 'Document search'} />
         <StatCard icon={FileText}   label="Companies Tracked"      value={stats?.companyCount ?? '—'}        sub={`${stats?.riskFactorCount ?? 0} risk factors mapped`} />
         <StatCard icon={TrendingUp} label="Alerts (24h)"           value={alerts?.length ?? 0}               sub="live from agent scan" color="text-risk-critical" />
       </div>

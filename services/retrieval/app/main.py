@@ -2,7 +2,7 @@
 import os
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
-from .search_client import ensure_index_exists, close_clients
+from .search_client import ensure_index_exists, close_clients, search_provider
 from .instrumentation import export_zero_counts
 from .router import router
 
@@ -24,12 +24,12 @@ export_zero_counts()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    log.info("Connecting to Azure AI Search and verifying index...")
+    log.info("Connecting to the search store (%s) and verifying its index...", search_provider())
     try:
         await ensure_index_exists()
         log.info("Retrieval service ready")
     except Exception as e:
-        log.warning("Azure AI Search not available at startup: %s — configure keys to enable search", e)
+        log.warning("Search store not available at startup: %s", e)
     yield
     await close_clients()
     log.info("Retrieval service shut down")
@@ -38,8 +38,8 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="FinSight Retrieval",
     description=(
-        "Layer 3 â€” Hybrid retrieval: sentence-aware chunking, Azure OpenAI embeddings, "
-        "HNSW vector search + BM25 keyword search + semantic reranking"
+        "Layer 3 â€” Hybrid retrieval: sentence-aware chunking, embeddings (Gemini or Azure OpenAI), "
+        "vector search + BM25 keyword search, stored in Neo4j or Azure AI Search"
     ),
     version="0.1.0",
     lifespan=lifespan,

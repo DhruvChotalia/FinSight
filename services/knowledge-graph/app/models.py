@@ -39,7 +39,8 @@ class RiskProfile(BaseModel):
     ticker: str
     companyName: str
     riskFactors: list[str]
-    regulatoryExposures: list[str]
+    regulatoryExposures: list[str]          # regulators with authority over the company
+    mentionedRegulators: list[str] = []     # regulators and rules its documents mention
     associatedPersons: list[str]
     documentCount: int
     riskScore: float                # derived from degree centrality

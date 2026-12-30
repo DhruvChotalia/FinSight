@@ -7,7 +7,7 @@ from typing import Optional
 class AskRequest(BaseModel):
     query: str = Field(..., min_length=5, description="Natural language financial question")
     ticker: Optional[str] = Field(None, description="Narrow retrieval to a specific company")
-    source_type: Optional[str] = Field(None, description="news | filing")
+    source_type: Optional[str] = Field(None, description="news | sec-filing")
     top_k: int = Field(default=6, ge=1, le=20, description="Number of context chunks to retrieve")
     temperature: float = Field(default=0.1, ge=0.0, le=1.0)
 
