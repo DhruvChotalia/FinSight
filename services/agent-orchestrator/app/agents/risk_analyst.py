@@ -10,7 +10,6 @@ Workflow (hardcoded tool sequence for deterministic risk reports):
 
 import logging
 from semantic_kernel import Kernel
-from semantic_kernel.contents import ChatHistory
 from ..models import AgentStepResult, OrchestrateResponse
 
 log = logging.getLogger(__name__)

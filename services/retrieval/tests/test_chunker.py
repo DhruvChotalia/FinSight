@@ -1,4 +1,3 @@
-import pytest
 from app.chunker import split_into_sentences, chunk_by_sentences, build_chunks, count_tokens
 from app.models import ProcessedDocument, ExtractedEntity
 

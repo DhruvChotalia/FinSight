@@ -1,7 +1,5 @@
 """Unit tests for observability telemetry bootstrap and middleware."""
-import json
-import pytest
-from unittest.mock import patch, MagicMock, AsyncMock
+from unittest.mock import patch
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -24,7 +22,6 @@ class TestSetupTelemetry:
 
     def test_get_tracer_returns_tracer(self):
         from services.observability.telemetry import get_tracer
-        from opentelemetry import trace
         tracer = get_tracer("test")
         assert tracer is not None
 

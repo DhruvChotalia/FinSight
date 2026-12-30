@@ -5,7 +5,7 @@ name: Kubernetes — Deploy & Test
 on:
   push:
     branches: [main]
-    paths: ["k8s/**", "infra/kind/**", "services/**", "frontend/**", "scripts/k8s_smoke_test.sh", ".github/workflows/kubernetes.yml"]
+    paths: ["k8s/**", "infra/kind/**", "services/**", "frontend/**", "scripts/k8s_smoke_test.sh", "tests/load/**", ".github/workflows/kubernetes.yml"]
   workflow_dispatch:
 
 jobs:
@@ -67,6 +67,26 @@ jobs:
 
       - name: Test the deployment
         run: bash scripts/k8s_smoke_test.sh
+
+      # 20 users for 2 minutes. k6 fails the step if more than 1% of requests fail or
+      # responses are slower than the limits in the script. A NodePort lets the traffic
+      # reach the cluster directly instead of through kubectl's port-forward.
+      - name: Load test through the frontend and gateway
+        run: |
+          kubectl -n finsight expose deployment frontend --name frontend-load --type NodePort --port 80
+          node=$(kubectl get nodes -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}')
+          port=$(kubectl -n finsight get svc frontend-load -o jsonpath='{.spec.ports[0].nodePort}')
+          mkdir -p tests/load/k6/results
+          docker run --rm --network host -u "$(id -u)" -v "$PWD:/repo" -w /repo grafana/k6:1.3.0 run -q \
+            --env SCENARIO=ci --env GATEWAY_URL="http://$node:$port/api" tests/load/k6/gateway_load.js
+
+      - name: Save the load test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: k6-results
+          path: tests/load/k6/results/
+          if-no-files-found: ignore
 
       - name: Show the cluster
         if: always()

@@ -1,7 +1,6 @@
 import re
 import spacy
 from spacy.language import Language
-from spacy.pipeline import EntityRuler
 from .models import ExtractedEntity, EntityRelation
 
 # spaCy labels we care about

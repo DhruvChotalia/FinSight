@@ -4,7 +4,7 @@
  *   1. Load dashboard (graph stats + alerts)
  *   2. Search for a company or risk term
  *   3. Open company detail (risk profile + connections)
- *   4. Run an AI question
+ *   4. Run an AI question (only with --env AI_SHARE=0.4)
  *   5. Browse alerts
  *
  * This is the most representative load test for the full platform.
@@ -17,6 +17,7 @@ import { group, check, sleep } from 'k6'
 import { assertOk, randomItem, thinkTime, TICKERS, QUERIES, AI_QUESTIONS, SLO_THRESHOLDS } from './lib/helpers.js'
 
 const BASE = __ENV.GATEWAY_URL || 'http://localhost:8000'
+const AI_SHARE = Number(__ENV.AI_SHARE || 0)   // 0.4 means 40% of users ask the AI a question
 
 export const options = {
   scenarios: {
@@ -48,7 +49,7 @@ export default function () {
   // 1. Dashboard load — graph stats + recent alerts in parallel
   group('1. Dashboard load', () => {
     const responses = http.batch([
-      { method: 'GET', url: `${BASE}/graph/graph/stats` },
+      { method: 'GET', url: `${BASE}/graph/stats` },
       { method: 'GET', url: `${BASE}/alerts?hours=24`   },
     ])
     assertOk(responses[0], 'graph-stats')
@@ -58,7 +59,7 @@ export default function () {
 
   // 2. Search for a risk term
   group('2. Search', () => {
-    const res = http.get(`${BASE}/search?q=${encodeURIComponent(query)}&mode=hybrid&top=10`)
+    const res = http.get(`${BASE}/search?q=${encodeURIComponent(query)}&mode=keyword&top=10`)
     assertOk(res, 'search')
   })
   thinkTime(1500, 4000)
@@ -74,8 +75,8 @@ export default function () {
   })
   thinkTime(2000, 5000)
 
-  // 4. Ask AI (optional — not every user does this)
-  if (Math.random() < 0.4) {
+  // 4. Ask AI: off by default, because every question uses the AI provider's quota
+  if (Math.random() < AI_SHARE) {
     group('4. Ask AI', () => {
       const res = http.post(`${BASE}/ask`,
         JSON.stringify({ query: question, ticker, top_k: 5 }),

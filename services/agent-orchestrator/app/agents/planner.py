@@ -8,7 +8,6 @@ and iterates until it has enough context to answer.
 """
 
 import logging
-import os
 from semantic_kernel import Kernel
 from semantic_kernel.contents import ChatHistory, FunctionCallContent, FunctionResultContent
 from ..kernel_factory import SERVICE_ID, get_auto_execution_settings

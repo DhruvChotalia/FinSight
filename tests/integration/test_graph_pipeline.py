@@ -4,7 +4,6 @@ Covers the full ingest → query pipeline: document ingestion, risk profiling,
 company connections, shortest path, community detection.
 """
 import pytest
-import pytest_asyncio
 from httpx import AsyncClient
 
 

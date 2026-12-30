@@ -67,4 +67,5 @@ logs/
 # Playwright
 playwright-report/
 test-results/
+tests/load/k6/results/
 playwright-results.xml

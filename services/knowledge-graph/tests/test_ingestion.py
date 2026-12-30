@@ -1,5 +1,5 @@
 import pytest
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 from app.models import ProcessedDocument, ExtractedEntity, EntityRelation
 from app.ingestion import _node_label, _node_key, _derive_ticker, ingest_document
 

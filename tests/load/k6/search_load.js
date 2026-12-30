@@ -1,7 +1,7 @@
 /**
- * Search service load test — isolated test for Azure AI Search hybrid retrieval.
- * Tests hybrid / vector / keyword modes under concurrent load.
- * SLO: p95 < 3s (Azure AI Search + embedding round-trip), error rate < 1%.
+ * Search service load test. Uses keyword search by default; hybrid and vector search
+ * turn every query into an embedding, which uses the AI provider's quota. To include them:
+ *   --env MODES=keyword,hybrid,vector
  *
  * Run:
  *   k6 run --env RETRIEVAL_URL=http://localhost:8003 tests/load/k6/search_load.js
@@ -31,7 +31,7 @@ export const options = {
   },
 }
 
-const MODES = ['hybrid', 'vector', 'keyword']
+const MODES = (__ENV.MODES || 'keyword').split(',')
 
 export default function () {
   const query  = randomItem(QUERIES)

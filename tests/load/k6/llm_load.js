@@ -1,8 +1,8 @@
 /**
  * LLM engine load test — validates RAG Q&A under concurrent load.
- * LLM calls are inherently slow; SLO is relaxed: p95 < 15s.
+ * LLM calls are slow; target: p95 < 15s.
  * Tests both /ask and /summarize endpoints.
- * Uses low VU count to avoid hammering Azure AI Foundry rate limits.
+ * Every request is a real AI call, so this uses the provider's quota. Never run in CI.
  *
  * Run:
  *   k6 run --env LLM_URL=http://localhost:8004 tests/load/k6/llm_load.js
@@ -24,7 +24,7 @@ export const options = {
   thresholds: {
     'http_req_duration{endpoint:ask}':       ['p(95)<15000', 'p(99)<30000'],
     'http_req_duration{endpoint:summarize}': ['p(95)<15000'],
-    'http_req_failed':                       ['rate<0.05'],  // 5% allowed (Azure rate limits)
+    'http_req_failed':                       ['rate<0.05'],  // 5% allowed (provider rate limits)
   },
 }
 
@@ -54,7 +54,7 @@ export default function () {
   group('summarize company', () => {
     const payload = JSON.stringify({
       ticker:  ticker,
-      max_docs: 3,
+      top_k: 3,
     })
     const res = http.post(`${BASE_URL}/summarize`, payload, {
       headers: { 'Content-Type': 'application/json' },

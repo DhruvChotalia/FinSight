@@ -4,7 +4,6 @@ Validates entity extraction quality and relation detection on financial text,
 using the real spaCy model (en_core_web_lg + EntityRuler) via ASGI client.
 """
 import pytest
-import pytest_asyncio
 from httpx import AsyncClient
 
 

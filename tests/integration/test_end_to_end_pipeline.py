@@ -4,7 +4,6 @@ Validates the full flow: NLP extract → graph ingest → risk profile query.
 This is the most important integration test — it verifies all layers talk correctly.
 """
 import pytest
-import pytest_asyncio
 from httpx import AsyncClient
 
 

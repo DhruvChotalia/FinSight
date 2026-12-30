@@ -1,4 +1,3 @@
-import pytest
 from app.prompts import build_rag_prompt, build_summary_prompt, FINANCIAL_ANALYST_SYSTEM_PROMPT
 from app.models import ContextChunk
 

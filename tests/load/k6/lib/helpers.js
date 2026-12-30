@@ -38,7 +38,7 @@ export function assertJsonFields(res, fields, label) {
   ))
 }
 
-export const TICKERS    = ['AAPL', 'MSFT', 'TSLA', 'JPM', 'GS', 'AMZN', 'GOOGL', 'META']
+export const TICKERS    = ['AAPL', 'MSFT', 'TSLA', 'JPM', 'GS', 'AMZN', 'NVDA']   // companies with a filing loaded
 export const QUERIES    = [
   'regulatory risk', 'credit risk', 'SEC investigation',
   'liquidity risk', 'earnings guidance', 'antitrust probe',

@@ -19,7 +19,6 @@ from pathlib import Path
 from azure.ai.ml import MLClient
 from azure.ai.ml.entities import (
     FineTuningJob,
-    ServerlessConnection,
 )
 from azure.ai.ml.constants import AssetTypes
 from azure.identity import DefaultAzureCredential

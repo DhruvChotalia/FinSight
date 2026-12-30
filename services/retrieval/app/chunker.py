@@ -1,5 +1,4 @@
 import re
-import uuid
 import tiktoken
 from .models import ProcessedDocument, DocumentChunk
 
