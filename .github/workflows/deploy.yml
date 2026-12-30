@@ -170,9 +170,6 @@ jobs:
             --from-literal=AZURE_FOUNDRY_ENDPOINT=${{ secrets.AZURE_FOUNDRY_ENDPOINT }} \
             --from-literal=AZURE_FOUNDRY_API_KEY=${{ secrets.AZURE_FOUNDRY_API_KEY }} \
             --from-literal=AZURE_FOUNDRY_DEPLOYMENT_NAME=gpt-4o-mini \
-            --from-literal=AZURE_SUBSCRIPTION_ID=${{ secrets.AZURE_SUBSCRIPTION_ID }} \
-            --from-literal=AZURE_RESOURCE_GROUP=finsight-rg \
-            --from-literal=AZURE_ML_WORKSPACE=finsight-workspace \
             --from-literal=MICROSOFTGRAPH__TENANTID=${{ secrets.GRAPH_TENANT_ID }} \
             --from-literal=MICROSOFTGRAPH__CLIENTID=${{ secrets.GRAPH_CLIENT_ID }} \
             --from-literal=MICROSOFTGRAPH__CLIENTSECRET=${{ secrets.GRAPH_CLIENT_SECRET }} \

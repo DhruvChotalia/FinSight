@@ -13,7 +13,7 @@
 | LLM answers and AI agents | Code written; **needs Azure OpenAI / AI Foundry keys**. Without them the services start but can't generate answers |
 | Document search | Code written; **needs Azure AI Search and Azure OpenAI embedding keys** |
 | Teams alerts and Microsoft 365 calendar | Code written; needs Microsoft Graph credentials |
-| Llama 3.2 fine-tuning | Job script and sample data included, but the script **doesn't currently run**: the installed `azure-ai-ml` version fails to import and has no `FineTuningJob` class. There is no fine-tuned model |
+| Llama 3.2 fine-tuning | **Done.** Llama 3.2 3B fine-tuned with QLoRA for financial news sentiment: macro-F1 0.894 on 2,333 held-out posts, against 0.544 before training and 0.744 for TF-IDF. Not connected to the app yet. [Model](https://huggingface.co/DhruvChotalia/Llama-3.2-3B-FinSight-Sentiment), [results and method](services/llm-engine/fine_tuning/README.md) |
 | AKS and Azure Container Apps | Manifests, Bicep files and a deploy workflow are written, **not deployed**. The deploy workflow fails without Azure credentials |
 
 ---
@@ -60,7 +60,7 @@
 └─────────────────────────────────────────────────────────────────────┘
 ```
 
-**Layer 4:** RAG engine. A fine-tuning job script is included, but it doesn't currently run.
+**Layer 4:** RAG engine, plus a [fine-tuned Llama 3.2 3B](services/llm-engine/fine_tuning/README.md) for news sentiment that isn't connected to the app yet.
 
 **Data flow (with Azure keys configured):**  
 Kafka topics → spaCy entity extraction → Neo4j graph writes → Azure AI Search indexing → Semantic Kernel agents query graph + retrieval → GPT-4o generates analysis → React dashboard
@@ -227,7 +227,7 @@ FinSight/
 │   ├── nlp-pipeline/          # Layer 1 — spaCy NER service
 │   ├── knowledge-graph/       # Layer 2 — Neo4j graph service
 │   ├── retrieval/             # Layer 3 — Azure AI Search service
-│   ├── llm-engine/            # Layer 4 — RAG engine, fine-tuning job script
+│   ├── llm-engine/            # Layer 4 — RAG engine, Llama fine-tuning notebook
 │   ├── agent-orchestrator/    # Layer 5 — Semantic Kernel + MCP
 │   ├── graph-integration/     # Layer 6 — C#/.NET Microsoft Graph
 │   ├── gateway/               # Layer 8 — FastAPI gateway
