@@ -1,7 +1,8 @@
 """
 FinSight Neo4j seed script.
-Populates the knowledge graph with real financial entities and relationships
-sourced from public SEC filings, earnings reports, and regulatory disclosures.
+Populates the knowledge graph with a hand-curated demo dataset.
+The companies are real, but the figures were written by hand, not extracted from
+filings, and the risk scores are illustrative. Don't rely on them.
 Run with: python scripts/seed_neo4j.py
 """
 import asyncio
@@ -10,7 +11,7 @@ from neo4j import AsyncGraphDatabase
 URI = "bolt://localhost:7687"
 AUTH = ("neo4j", "finsight_local")
 
-# ── Real companies with actual risk data from public filings ─────────────────
+# ── Real companies, hand-written risk factors, illustrative risk scores ──────
 
 COMPANIES = [
     {
@@ -135,7 +136,7 @@ COMPANIES = [
     },
 ]
 
-# ── Real inter-company relationships ─────────────────────────────────────────
+# ── Hand-written inter-company relationships ─────────────────────────────────
 
 RELATIONSHIPS = [
     # Supply chain dependencies
@@ -159,7 +160,7 @@ RELATIONSHIPS = [
     ("BRK.B", "MAJOR_SHAREHOLDER", "BAC", "INVESTEE", "Berkshire holds 13.1% of Bank of America — second largest equity position"),
 ]
 
-# ── Recent risk alerts based on real events ──────────────────────────────────
+# ── Sample alerts, loosely based on news events ──────────────────────────────
 
 ALERTS = [
     {"ticker": "NVDA", "severity": "HIGH", "title": "BIS Export Control Expansion",
