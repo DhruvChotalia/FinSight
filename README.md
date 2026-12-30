@@ -27,7 +27,7 @@
 ![Neo4j graph of 71 nodes and 89 relationships](docs/screenshots/neo4j-graph.png)
 
 ### Monitoring (Grafana)
-![Grafana dashboard with service status, latency, request rates and risk scores](docs/screenshots/grafana-dashboard.png)
+![Grafana dashboard with service status, latency, request rates and illustrative risk scores](docs/screenshots/grafana-dashboard.png)
 
 ### Distributed tracing (Jaeger)
 ![Jaeger traces spanning the gateway and graph-integration services](docs/screenshots/jaeger-ui.png)
