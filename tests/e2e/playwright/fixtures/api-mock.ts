@@ -96,37 +96,47 @@ export const MOCK_ALERTS = [
   },
 ]
 
-/** Installs all API mocks on a Playwright page. */
+/**
+ * Installs all API mocks on a Playwright page.
+ * Patterns include /api so they don't also catch the pages /search, /alerts and /ask.
+ */
 export async function mockAllAPIs(page: Page): Promise<void> {
   // Graph stats
-  await page.route('**/graph/stats', (route: Route) =>
+  await page.route('**/api/graph/stats', (route: Route) =>
     route.fulfill({ json: MOCK_GRAPH_STATS }))
 
   // Risk profile — any ticker
-  await page.route('**/company/*/risk-profile', (route: Route) => {
+  await page.route('**/api/graph/company/*/risk-profile', (route: Route) => {
     const ticker = route.request().url().split('/company/')[1]?.split('/')[0] ?? 'AAPL'
     route.fulfill({ json: MOCK_RISK_PROFILE(ticker) })
   })
 
   // Connections
-  await page.route('**/company/*/connections', (route: Route) => {
+  await page.route('**/api/graph/company/*/connections', (route: Route) => {
     const ticker = route.request().url().split('/company/')[1]?.split('/')[0] ?? 'AAPL'
     route.fulfill({ json: MOCK_CONNECTIONS(ticker) })
   })
 
   // Search
-  await page.route('**/search**', (route: Route) =>
+  await page.route('**/api/retrieval/search**', (route: Route) =>
     route.fulfill({ json: MOCK_SEARCH_RESULTS }))
 
   // Alerts
-  await page.route('**/alerts**', (route: Route) =>
+  await page.route('**/api/alerts**', (route: Route) =>
     route.fulfill({ json: MOCK_ALERTS }))
 
   // Ask AI
-  await page.route('**/ask', (route: Route) =>
+  await page.route('**/api/llm/ask', (route: Route) =>
     route.fulfill({ json: MOCK_LLM_ANSWER }))
 
   // Index stats
-  await page.route('**/index/stats', (route: Route) =>
-    route.fulfill({ json: { chunkCount: 1200, indexName: 'finsight-docs' } }))
+  await page.route('**/api/retrieval/index/stats', (route: Route) =>
+    route.fulfill({ json: { chunkCount: 1200, indexName: 'finsight-docs', status: 'ok' } }))
+
+  // Service health
+  await page.route('**/api/health', (route: Route) =>
+    route.fulfill({ json: { status: 'ok', services: { nlp: 'ok', graph: 'ok' } } }))
+
+  // No live SignalR hub in these tests
+  await page.route('**/hubs/**', (route: Route) => route.abort())
 }

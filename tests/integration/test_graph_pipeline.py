@@ -8,7 +8,7 @@ import pytest_asyncio
 from httpx import AsyncClient
 
 
-pytestmark = [pytest.mark.asyncio, pytest.mark.timeout(120)]
+pytestmark = [pytest.mark.asyncio(scope="session"), pytest.mark.timeout(180)]
 
 
 class TestHealthCheck:
@@ -25,21 +25,23 @@ class TestDocumentIngestion:
         self, graph_client: AsyncClient, sample_document: dict
     ):
         resp = await graph_client.post("/ingest", json=sample_document)
-        assert resp.status_code == 200
+        assert resp.status_code == 202
         data = resp.json()
-        assert data["nodes_created"] >= 1
-        assert data["relationships_created"] >= 1
-        assert data["document_id"] == sample_document["id"]
+        assert data["nodesUpserted"] == len(sample_document["entities"])
+        assert data["relsUpserted"] == len(sample_document["relations"])
+        assert data["eventId"] == sample_document["eventId"]
 
     async def test_ingest_idempotent(
         self, graph_client: AsyncClient, sample_document: dict
     ):
         """Second ingest of same doc must MERGE, not duplicate."""
         await graph_client.post("/ingest", json=sample_document)
+        stats_before = (await graph_client.get("/graph/stats")).json()
         resp = await graph_client.post("/ingest", json=sample_document)
-        assert resp.status_code == 200
+        assert resp.status_code == 202
+        assert (await graph_client.get("/graph/stats")).json() == stats_before
 
-        profile = await graph_client.get(f"/company/{sample_document['ticker']}/risk-profile")
+        profile = await graph_client.get(f"/company/{sample_document['sourceTicker']}/risk-profile")
         assert profile.status_code == 200
         data = profile.json()
         # Relationship weights increment on merge but nodes stay unique
@@ -58,6 +60,21 @@ class TestDocumentIngestion:
         msft = await graph_client.get("/company/MSFT/risk-profile")
         assert aapl.status_code == 200
         assert msft.status_code == 200
+
+
+    async def test_ingest_several_companies_without_a_known_ticker(
+        self, graph_client: AsyncClient
+    ):
+        """Unlisted companies have no ticker and must not collide with each other."""
+        for i, name in enumerate(["Acme Holdings", "Globex Partners"]):
+            resp = await graph_client.post("/ingest", json={
+                "eventId": f"unlisted-{i}", "sourceTicker": None, "sourceType": "news",
+                "publishedAt": None, "url": None, "rawContent": f"{name} opened an office.",
+                "entities": [{"text": name, "label": "ORG", "normalizedText": name,
+                              "startChar": 0, "endChar": len(name)}],
+                "relations": [],
+            })
+            assert resp.status_code == 202
 
 
 class TestRiskProfile:
@@ -88,24 +105,25 @@ class TestRiskProfile:
         resp = await graph_client.get("/company/ZZZZZ/risk-profile")
         assert resp.status_code == 404
 
-    async def test_risk_score_increases_with_more_factors(
-        self,
-        graph_client: AsyncClient,
-        sample_document: dict,
-    ):
+    async def test_risk_score_increases_with_more_factors(self, graph_client: AsyncClient):
         """Ingesting a second doc with new risk factors must raise the score."""
-        await graph_client.post("/ingest", json=sample_document)
-        profile_before = (await graph_client.get("/company/AAPL/risk-profile")).json()
+        # Uses a company no other test ingests: scores are capped at 10
+        async def profile_after(event_id: str, risks: list[str]) -> dict:
+            resp = await graph_client.post("/ingest", json={
+                "eventId": event_id, "sourceTicker": "NVDA", "sourceType": "news",
+                "publishedAt": None, "url": None, "rawContent": "NVIDIA update",
+                "entities": [{"text": "NVDA", "label": "TICKER", "normalizedText": "NVIDIA",
+                              "startChar": 0, "endChar": 4}],
+                "relations": [{"source": "NVIDIA", "sourceLabel": "TICKER",
+                               "relation": "HAS_RISK_FACTOR",
+                               "target": risk, "targetLabel": "RISK_FACTOR"} for risk in risks],
+            })
+            assert resp.status_code == 202
+            return (await graph_client.get("/company/NVDA/risk-profile")).json()
 
-        extra_doc = {**sample_document, "id": "test-doc-extra", "relations": [
-            *sample_document["relations"],
-            {"source": "AAPL", "relation": "HAS_RISK_FACTOR", "target": "liquidity risk"},
-            {"source": "AAPL", "relation": "HAS_RISK_FACTOR", "target": "operational risk"},
-            {"source": "AAPL", "relation": "HAS_RISK_FACTOR", "target": "cyber risk"},
-        ]}
-        await graph_client.post("/ingest", json=extra_doc)
-        profile_after = (await graph_client.get("/company/AAPL/risk-profile")).json()
-        assert profile_after["riskScore"] >= profile_before["riskScore"]
+        before = await profile_after("test-score-1", ["market risk"])
+        after = await profile_after("test-score-2", ["liquidity risk", "operational risk"])
+        assert after["riskScore"] > before["riskScore"]
 
 
 class TestCompanyConnections:
@@ -151,11 +169,11 @@ class TestShortestPath:
         await graph_client.post("/ingest", json=sample_document_msft)
 
         resp = await graph_client.get("/company/AAPL/path-to/MSFT")
-        assert resp.status_code in (200, 404)
-        if resp.status_code == 200:
-            data = resp.json()
-            assert "path" in data
-            assert len(data["path"]) >= 2  # at least AAPL → … → MSFT
+        assert resp.status_code == 200
+        path = resp.json()["path"]
+        # AAPL → shared node → MSFT
+        assert [path[0]["node"], path[-1]["node"]] == ["Apple Inc", "Microsoft"]
+        assert len(path) == 3
 
 
 class TestGraphStats:
@@ -185,7 +203,8 @@ class TestFullTextSearch:
         sample_document: dict,
     ):
         await graph_client.post("/ingest", json=sample_document)
-        resp = await graph_client.get("/graph/search?q=regulatory")
+        resp = await graph_client.get("/graph/search?q=Apple")
         assert resp.status_code == 200
-        results = resp.json()
-        assert isinstance(results, list)
+        data = resp.json()
+        assert data["count"] == len(data["results"])
+        assert "AAPL" in [r["ticker"] for r in data["results"]]

@@ -30,12 +30,13 @@ RISK_FACTOR_PATTERNS = [
     "interest rate risk", "currency risk", "inflation risk", "regulatory risk",
     "cybersecurity risk", "supply chain risk", "geopolitical risk",
     "counterparty risk", "default risk", "systemic risk", "concentration risk",
+    "recall risk", "market volatility",
 ]
 
 # Regulatory bodies
 REGULATOR_PATTERNS = [
     "SEC", "FINRA", "OSFI", "OCC", "FDIC", "Federal Reserve", "Fed",
-    "Basel III", "Basel IV", "CFTC", "FCA", "ESMA", "FSB",
+    "Basel III", "Basel IV", "CFTC", "FCA", "ESMA", "FSB", "FTC", "NHTSA",
 ]
 
 
@@ -52,9 +53,9 @@ def build_nlp_pipeline() -> Language:
         patterns.append({"label": "TICKER", "pattern": ticker})
         patterns.append({"label": "TICKER", "pattern": f"${ticker}"})
 
-    # Risk factors
+    # Risk factors, in any case so that "Credit risk" at the start of a sentence matches
     for phrase in RISK_FACTOR_PATTERNS:
-        patterns.append({"label": "RISK_FACTOR", "pattern": phrase})
+        patterns.append({"label": "RISK_FACTOR", "pattern": [{"LOWER": word} for word in phrase.split()]})
 
     # Regulators
     for regulator in REGULATOR_PATTERNS:
@@ -89,6 +90,9 @@ def normalize_entity(text: str, label: str) -> str:
         for fragment, ticker in COMPANY_TO_TICKER.items():
             if fragment in lower:
                 return TICKER_MAP.get(ticker, cleaned)
+
+    if label == "RISK_FACTOR":
+        return cleaned.lower()
 
     return cleaned
 

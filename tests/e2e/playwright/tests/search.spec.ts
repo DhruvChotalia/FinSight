@@ -16,7 +16,7 @@ test.describe('Search Page', () => {
     const headerSearch = page.locator('header input[placeholder]')
     await headerSearch.fill('credit risk')
     await headerSearch.press('Enter')
-    await expect(page).toHaveURL(/\/search\?q=credit\+risk/)
+    await expect(page).toHaveURL(/\/search\?q=credit(\+|%20)risk/)
   })
 
   test('submitting search shows results', async ({ page }) => {
@@ -58,7 +58,6 @@ test.describe('Search Page', () => {
 
   test('shows result count and mode', async ({ page }) => {
     await page.goto('/search?q=regulatory')
-    await expect(page.getByText('2 results')).toBeVisible()
-    await expect(page.getByText('hybrid')).toBeVisible()
+    await expect(page.getByText('2 results · hybrid')).toBeVisible()
   })
 })

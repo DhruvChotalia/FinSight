@@ -8,13 +8,13 @@ import pytest_asyncio
 from httpx import AsyncClient
 
 
-pytestmark = [pytest.mark.asyncio, pytest.mark.timeout(120)]
+pytestmark = [pytest.mark.asyncio(scope="session"), pytest.mark.timeout(120)]
 
 # Financial texts with known expected entities
 FINANCIAL_TEXTS = [
     {
-        "id":      "nlp-test-001",
-        "content": "Apple Inc (AAPL) faces SEC scrutiny over antitrust practices. "
+        "eventId": "nlp-test-001",
+        "rawContent": "Apple Inc (AAPL) faces SEC scrutiny over antitrust practices. "
                    "Credit risk and market volatility remain elevated.",
         "source":  "news",
         "expect_tickers":    ["AAPL"],
@@ -22,8 +22,8 @@ FINANCIAL_TEXTS = [
         "expect_regulators": ["SEC"],
     },
     {
-        "id":      "nlp-test-002",
-        "content": "JPMorgan Chase (JPM) disclosed liquidity risk in its 10-K filing. "
+        "eventId": "nlp-test-002",
+        "rawContent": "JPMorgan Chase (JPM) disclosed liquidity risk in its 10-K filing. "
                    "The Federal Reserve conducted a stress test assessing operational risk.",
         "source":  "sec_edgar",
         "expect_tickers":    ["JPM"],
@@ -31,8 +31,8 @@ FINANCIAL_TEXTS = [
         "expect_regulators": ["Federal Reserve"],
     },
     {
-        "id":      "nlp-test-003",
-        "content": "Tesla (TSLA) is exposed to supply chain risk. "
+        "eventId": "nlp-test-003",
+        "rawContent": "Tesla (TSLA) is exposed to supply chain risk. "
                    "NHTSA opened an investigation into recall risk.",
         "source":  "news",
         "expect_tickers":    ["TSLA"],
@@ -53,7 +53,7 @@ class TestEntityExtraction:
     @pytest.mark.parametrize("case", FINANCIAL_TEXTS)
     async def test_ticker_extracted(self, nlp_client: AsyncClient, case: dict):
         resp = await nlp_client.post("/process", json={
-            "id": case["id"], "content": case["content"], "source": case["source"]
+            "eventId": case["eventId"], "rawContent": case["rawContent"], "source": case["source"]
         })
         assert resp.status_code == 200
         data = resp.json()
@@ -64,7 +64,7 @@ class TestEntityExtraction:
     @pytest.mark.parametrize("case", FINANCIAL_TEXTS)
     async def test_risk_factors_extracted(self, nlp_client: AsyncClient, case: dict):
         resp = await nlp_client.post("/process", json={
-            "id": case["id"], "content": case["content"], "source": case["source"]
+            "eventId": case["eventId"], "rawContent": case["rawContent"], "source": case["source"]
         })
         data = resp.json()
         risk_factors = [e["text"] for e in data["entities"] if e["label"] == "RISK_FACTOR"]
@@ -75,7 +75,7 @@ class TestEntityExtraction:
     @pytest.mark.parametrize("case", FINANCIAL_TEXTS)
     async def test_regulators_extracted(self, nlp_client: AsyncClient, case: dict):
         resp = await nlp_client.post("/process", json={
-            "id": case["id"], "content": case["content"], "source": case["source"]
+            "eventId": case["eventId"], "rawContent": case["rawContent"], "source": case["source"]
         })
         data = resp.json()
         regulators = [e["text"] for e in data["entities"] if e["label"] == "REGULATOR"]
@@ -87,8 +87,8 @@ class TestEntityExtraction:
 class TestRelationDetection:
     async def test_has_risk_factor_relation(self, nlp_client: AsyncClient):
         resp = await nlp_client.post("/process", json={
-            "id":      "rel-test-001",
-            "content": "Goldman Sachs (GS) faces significant credit risk exposure.",
+            "eventId": "rel-test-001",
+            "rawContent": "Goldman Sachs (GS) faces significant credit risk exposure.",
             "source":  "sec_edgar",
         })
         assert resp.status_code == 200
@@ -99,8 +99,8 @@ class TestRelationDetection:
 
     async def test_regulator_relation(self, nlp_client: AsyncClient):
         resp = await nlp_client.post("/process", json={
-            "id":      "rel-test-002",
-            "content": "Microsoft (MSFT) received a letter from the FTC regarding antitrust.",
+            "eventId": "rel-test-002",
+            "rawContent": "Microsoft (MSFT) received a letter from the FTC regarding antitrust.",
             "source":  "news",
         })
         data = resp.json()
@@ -114,8 +114,8 @@ class TestProcessingPerformance:
         import time
         start = time.perf_counter()
         resp = await nlp_client.post("/process", json={
-            "id":      "perf-test-001",
-            "content": "Apple Inc (AAPL) regulatory risk SEC credit risk market risk.",
+            "eventId": "perf-test-001",
+            "rawContent": "Apple Inc (AAPL) regulatory risk SEC credit risk market risk.",
             "source":  "news",
         })
         elapsed_ms = (time.perf_counter() - start) * 1000
@@ -129,8 +129,8 @@ class TestProcessingPerformance:
             "Credit risk, market risk, and liquidity risk are primary concerns. "
         ) * 100  # ~5000 words
         resp = await nlp_client.post("/process", json={
-            "id":      "perf-long-001",
-            "content": long_text,
+            "eventId": "perf-long-001",
+            "rawContent": long_text,
             "source":  "sec_edgar",
         })
         assert resp.status_code == 200
@@ -139,14 +139,15 @@ class TestProcessingPerformance:
 class TestOutputSchema:
     async def test_response_has_required_fields(self, nlp_client: AsyncClient):
         resp = await nlp_client.post("/process", json={
-            "id": "schema-test-001", "content": "AAPL faces credit risk.", "source": "news"
+            "eventId": "schema-test-001", "rawContent": "AAPL faces credit risk.", "source": "news"
         })
         data = resp.json()
-        assert "id" in data
+        assert "eventId" in data
         assert "entities" in data
         assert "relations" in data
+        assert data["entities"]
         for entity in data["entities"]:
-            assert "text"  in entity
+            assert "text" in entity
             assert "label" in entity
-            assert "start" in entity
-            assert "end"   in entity
+            assert "startChar" in entity
+            assert "endChar" in entity

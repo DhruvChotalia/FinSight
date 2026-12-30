@@ -10,9 +10,10 @@ test.describe('Dashboard', () => {
     await page.goto('/')
     await expect(page.getByText('Platform Overview')).toBeVisible()
 
-    // KPI cards show graph stats
-    await expect(page.getByText(MOCK_GRAPH_STATS.totalNodes.toLocaleString())).toBeVisible()
-    await expect(page.getByText(MOCK_GRAPH_STATS.companyCount.toString())).toBeVisible()
+    // KPI cards show graph stats (the header repeats them on wide screens)
+    const main = page.getByRole('main')
+    await expect(main.getByText(MOCK_GRAPH_STATS.totalNodes.toLocaleString('en-US'))).toBeVisible()
+    await expect(main.getByText(MOCK_GRAPH_STATS.companyCount.toString(), { exact: true })).toBeVisible()
   })
 
   test('shows watched company cards', async ({ page }) => {
@@ -31,7 +32,7 @@ test.describe('Dashboard', () => {
 
   test('LIVE indicator is visible', async ({ page }) => {
     await page.goto('/')
-    await expect(page.getByText('LIVE')).toBeVisible()
+    await expect(page.getByText('LIVE', { exact: true })).toBeVisible()
   })
 
   test('clicking company card navigates to detail', async ({ page }) => {

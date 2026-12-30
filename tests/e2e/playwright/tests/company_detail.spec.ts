@@ -8,7 +8,7 @@ test.describe('Company Detail Page', () => {
 
   test('renders risk gauge and company name', async ({ page }) => {
     await page.goto('/company/AAPL')
-    await expect(page.getByText('AAPL')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'AAPL' })).toBeVisible()
     await expect(page.getByText('AAPL Corp')).toBeVisible()
     // Risk score from mock
     await expect(page.getByText('6.8')).toBeVisible()
@@ -16,8 +16,10 @@ test.describe('Company Detail Page', () => {
 
   test('shows risk factors list', async ({ page }) => {
     await page.goto('/company/AAPL')
+    // The radar chart repeats these names as SVG labels, so look in the list only
+    const list = page.locator('.panel', { has: page.getByRole('heading', { name: /^Risk Factors \(/ }) })
     for (const factor of MOCK_RISK_PROFILE('AAPL').riskFactors) {
-      await expect(page.getByText(factor)).toBeVisible()
+      await expect(list.getByText(factor)).toBeVisible()
     }
   })
 

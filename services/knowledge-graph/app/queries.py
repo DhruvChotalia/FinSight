@@ -226,14 +226,14 @@ async def fulltext_search(driver: AsyncDriver, query: str, limit: int = 20) -> l
     async with driver.session() as session:
         result = await session.run(
             """
-            CALL db.index.fulltext.queryNodes('company_fulltext', $query)
+            CALL db.index.fulltext.queryNodes('company_fulltext', $searchText)
             YIELD node, score
             RETURN labels(node)[0] AS label, node.name AS name,
                    node.ticker AS ticker, score
             ORDER BY score DESC
             LIMIT $limit
             """,
-            query=query,
+            searchText=query,  # "query" is the name of run()'s own first argument
             limit=limit,
         )
         return await result.data()

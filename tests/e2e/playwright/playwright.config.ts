@@ -28,12 +28,13 @@ export default defineConfig({
       use:   { ...devices['Desktop Firefox'] },
     },
   ],
-  // Start the React dev server if not already running
-  webServer: process.env.CI ? undefined : {
-    command:   'npm run dev',
+  // CI serves the production build it made earlier; locally, use the dev server
+  // unless something is already running on port 3000.
+  webServer: {
+    command:   process.env.CI ? 'npm run preview -- --port 3000 --strictPort' : 'npm run dev',
     cwd:       '../../../frontend',
     url:       'http://localhost:3000',
-    reuseExistingServer: true,
+    reuseExistingServer: !process.env.CI,
     timeout:   30_000,
   },
   timeout: 60_000,

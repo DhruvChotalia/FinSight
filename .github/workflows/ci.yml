@@ -103,7 +103,6 @@ jobs:
           pip install -r tests/integration/requirements.txt
           pip install -r services/nlp-pipeline/requirements.txt
           pip install -r services/knowledge-graph/requirements.txt
-          python -m spacy download en_core_web_lg
       - name: Run integration tests
         run: |
           pytest tests/integration/ -v \
@@ -142,7 +141,7 @@ jobs:
       - name: Run Playwright tests
         run: |
           cd tests/e2e/playwright
-          npx playwright test --reporter=junit
+          npx playwright test
         env:
           FRONTEND_URL: http://localhost:3000
           CI: "true"

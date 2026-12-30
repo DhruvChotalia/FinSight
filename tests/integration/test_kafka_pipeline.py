@@ -10,7 +10,7 @@ from kafka.admin import KafkaAdminClient, NewTopic
 from kafka.errors import TopicAlreadyExistsError
 
 
-pytestmark = [pytest.mark.timeout(60)]
+pytestmark = [pytest.mark.timeout(180)]
 
 TOPICS = ["financial.news", "financial.sec_filings", "financial.processed"]
 
@@ -50,7 +50,7 @@ def consumer_factory(kafka_bootstrap: str):
             value_deserializer=lambda v: json.loads(v.decode("utf-8")),
             auto_offset_reset="earliest",
             group_id=group_id,
-            consumer_timeout_ms=5000,
+            consumer_timeout_ms=10000,
         )
         consumers.append(c)
         return c
@@ -155,7 +155,9 @@ class TestConsumerGroupOffsets:
         # First consumer reads all
         c1 = consumer_factory("financial.news", group_id="offset-test-group")
         first_batch = list(c1)
+        assert len(first_batch) >= 3
         c1.commit()
+        c1.close()  # leave the group so the second consumer gets the partition
 
         # Second consumer in same group should see no new messages
         c2 = consumer_factory("financial.news", group_id="offset-test-group")

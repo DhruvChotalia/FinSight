@@ -8,7 +8,17 @@ import pytest_asyncio
 from httpx import AsyncClient
 
 
-pytestmark = [pytest.mark.asyncio, pytest.mark.timeout(180)]
+async def ingest(nlp_client: AsyncClient, graph_client: AsyncClient, event: dict) -> dict:
+    """Extract an event with the NLP service and store its output, unchanged, in the graph."""
+    nlp_resp = await nlp_client.post("/process", json=event)
+    assert nlp_resp.status_code == 200
+    processed = nlp_resp.json()
+    ingest_resp = await graph_client.post("/ingest", json=processed)
+    assert ingest_resp.status_code == 202
+    return processed
+
+
+pytestmark = [pytest.mark.asyncio(scope="session"), pytest.mark.timeout(180)]
 
 
 class TestNLPToGraphPipeline:
@@ -22,33 +32,17 @@ class TestNLPToGraphPipeline:
             "The SEC opened an inquiry. Tim Cook confirmed elevated market risk."
         )
 
-        # Step 1: NLP extraction
-        nlp_resp = await nlp_client.post("/process", json={
-            "id":      "e2e-aapl-001",
-            "content": raw_text,
-            "source":  "sec_edgar",
-            "ticker":  "AAPL",
+        processed = await ingest(nlp_client, graph_client, {
+            "eventId":     "e2e-aapl-001",
+            "rawContent":  raw_text,
+            "source":      "sec-filing",
+            "ticker":      "AAPL",
+            "publishedAt": "2024-11-01T00:00:00Z",
         })
-        assert nlp_resp.status_code == 200
-        processed = nlp_resp.json()
         assert len(processed["entities"]) >= 1
         assert len(processed["relations"]) >= 1
 
-        # Step 2: Graph ingestion using NLP output
-        ingest_payload = {
-            "id":          "e2e-aapl-001",
-            "title":       "Apple 10-K",
-            "content":     raw_text,
-            "source":      "sec_edgar",
-            "ticker":      "AAPL",
-            "entities":    processed["entities"],
-            "relations":   processed["relations"],
-            "published_at": "2024-11-01T00:00:00Z",
-        }
-        ingest_resp = await graph_client.post("/ingest", json=ingest_payload)
-        assert ingest_resp.status_code == 200
-
-        # Step 3: Verify risk profile reflects extracted entities
+        # Verify risk profile reflects extracted entities
         profile_resp = await graph_client.get("/company/AAPL/risk-profile")
         assert profile_resp.status_code == 200
         profile = profile_resp.json()
@@ -62,44 +56,34 @@ class TestNLPToGraphPipeline:
         graph_client: AsyncClient,
     ):
         """
-        AAPL and MSFT both mention 'regulatory risk' and 'FTC'.
+        AAPL and MSFT both mention 'regulatory risk'.
         After both are ingested, they must appear as connected companies.
         """
         docs = [
             {
-                "id":      "e2e-xc-aapl",
-                "content": "Apple (AAPL) faces FTC antitrust probe. Regulatory risk elevated.",
-                "source":  "news",
-                "ticker":  "AAPL",
+                "eventId":    "e2e-xc-aapl",
+                "rawContent": "Apple (AAPL) faces FTC antitrust probe. Regulatory risk elevated.",
+                "source":     "news",
+                "ticker":     "AAPL",
             },
             {
-                "id":      "e2e-xc-msft",
-                "content": "Microsoft (MSFT) faces FTC regulatory scrutiny over acquisition.",
-                "source":  "news",
-                "ticker":  "MSFT",
+                "eventId":    "e2e-xc-msft",
+                "rawContent": "Microsoft (MSFT) faces FTC scrutiny over acquisition. Regulatory risk is rising.",
+                "source":     "news",
+                "ticker":     "MSFT",
             },
         ]
 
         for doc in docs:
-            nlp_resp = await nlp_client.post("/process", json=doc)
-            assert nlp_resp.status_code == 200
-            processed = nlp_resp.json()
+            await ingest(nlp_client, graph_client, doc)
 
-            await graph_client.post("/ingest", json={
-                **doc,
-                "title":       doc["id"],
-                "entities":    processed["entities"],
-                "relations":   processed["relations"],
-                "published_at": "2024-11-01T00:00:00Z",
-            })
-
-        # Both companies share FTC + regulatory risk → they must be connected
+        # Both companies share a risk factor → they must be connected
         connections_resp = await graph_client.get("/company/AAPL/connections")
         assert connections_resp.status_code == 200
         connections = connections_resp.json()["connections"]
         tickers = [c["ticker"] for c in connections]
         assert "MSFT" in tickers, \
-            f"MSFT not in AAPL connections despite shared FTC risk: {tickers}"
+            f"MSFT not in AAPL connections despite shared regulatory risk: {tickers}"
 
     async def test_risk_score_reflects_severity(
         self,
@@ -110,35 +94,27 @@ class TestNLPToGraphPipeline:
         A company with many risk factors must score higher than one with few.
         """
         low_risk_doc = {
-            "id":      "e2e-low-risk",
-            "content": "StableCorp (STBL) had a routine quarter with minor currency risk.",
-            "source":  "news",
-            "ticker":  "STBL",
+            "eventId":    "e2e-low-risk",
+            "rawContent": "Walmart (WMT) had a routine quarter with minor currency risk.",
+            "source":     "news",
+            "ticker":     "WMT",
         }
         high_risk_doc = {
-            "id":      "e2e-high-risk",
-            "content": (
-                "RiskyCorp (RSKY) disclosed credit risk, market risk, liquidity risk, "
+            "eventId":    "e2e-high-risk",
+            "rawContent": (
+                "Goldman Sachs (GS) disclosed credit risk, market risk, liquidity risk, "
                 "operational risk, regulatory risk, and cyber risk. "
                 "SEC and FTC are investigating. Bankruptcy risk is a concern."
             ),
-            "source":  "sec_edgar",
-            "ticker":  "RSKY",
+            "source":     "sec-filing",
+            "ticker":     "GS",
         }
 
         for doc in [low_risk_doc, high_risk_doc]:
-            nlp_resp = await nlp_client.post("/process", json=doc)
-            processed = nlp_resp.json()
-            await graph_client.post("/ingest", json={
-                **doc,
-                "title":       doc["id"],
-                "entities":    processed.get("entities", []),
-                "relations":   processed.get("relations", []),
-                "published_at": "2024-11-01T00:00:00Z",
-            })
+            await ingest(nlp_client, graph_client, doc)
 
-        low_profile  = (await graph_client.get("/company/STBL/risk-profile")).json()
-        high_profile = (await graph_client.get("/company/RSKY/risk-profile")).json()
+        low_profile  = (await graph_client.get("/company/WMT/risk-profile")).json()
+        high_profile = (await graph_client.get("/company/GS/risk-profile")).json()
 
         assert high_profile["riskScore"] > low_profile["riskScore"], (
             f"High-risk company ({high_profile['riskScore']}) should outscore "
@@ -154,22 +130,11 @@ class TestGraphStatsAfterPipeline:
     ):
         tickers = ["AAA", "BBB", "CCC"]
         for ticker in tickers:
-            nlp_resp = await nlp_client.post("/process", json={
-                "id":      f"stats-{ticker}",
-                "content": f"{ticker} Corp faces credit risk and regulatory risk from SEC.",
-                "source":  "news",
-                "ticker":  ticker,
-            })
-            processed = nlp_resp.json()
-            await graph_client.post("/ingest", json={
-                "id":          f"stats-{ticker}",
-                "title":       f"{ticker} Doc",
-                "content":     f"{ticker} Corp faces risk.",
-                "source":      "news",
-                "ticker":      ticker,
-                "entities":    processed.get("entities", []),
-                "relations":   processed.get("relations", []),
-                "published_at": "2024-11-01T00:00:00Z",
+            await ingest(nlp_client, graph_client, {
+                "eventId":    f"stats-{ticker}",
+                "rawContent": f"{ticker} Corp faces credit risk and regulatory risk from SEC.",
+                "source":     "news",
+                "ticker":     ticker,
             })
 
         stats = (await graph_client.get("/graph/stats")).json()

@@ -63,3 +63,8 @@ checkpoints/
 # Logs
 *.log
 logs/
+
+# Playwright
+playwright-report/
+test-results/
+playwright-results.xml

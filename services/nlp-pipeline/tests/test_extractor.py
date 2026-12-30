@@ -23,6 +23,12 @@ def test_risk_factor_extraction():
     assert any("liquidity" in r or "credit" in r for r in risk_texts)
 
 
+def test_risk_factor_at_sentence_start():
+    entities = extract_entities("Credit risk rose sharply. The bank expects more credit risk.")
+    risks = [e.normalizedText for e in entities if e.label == "RISK_FACTOR"]
+    assert risks == ["credit risk"]
+
+
 def test_org_extraction():
     text = "JPMorgan Chase announced a $2 billion buyback as Goldman Sachs reported record profits."
     entities = extract_entities(text)

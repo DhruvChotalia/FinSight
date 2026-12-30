@@ -100,7 +100,8 @@ async def _upsert_entity_node(session, entity: ExtractedEntity):
             ON MATCH SET  c.lastSeen = timestamp()
             """,
             name=name,
-            ticker=_derive_ticker(name),
+            # Unknown tickers must stay null: the uniqueness constraint rejects a second ""
+            ticker=_derive_ticker(name) or None,
             sector=SECTOR_MAP.get(name, "Unknown"),
         )
 
