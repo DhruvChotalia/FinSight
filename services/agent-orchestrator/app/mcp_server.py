@@ -13,12 +13,19 @@ Tools exposed:
   finsight_summarize          — Layer 4: company focus summary
 """
 
-import os
-import httpx
 import logging
+import os
+import secrets
+from contextlib import asynccontextmanager
+
+import httpx
+from mcp import types
 from mcp.server import Server
 from mcp.server.stdio import stdio_server
-from mcp import types
+from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
+from starlette.applications import Starlette
+from starlette.responses import JSONResponse
+from starlette.routing import Mount, Route
 
 log = logging.getLogger(__name__)
 
@@ -196,3 +203,32 @@ async def run_mcp_server() -> None:
             write_stream,
             server.create_initialization_options(),
         )
+
+
+def create_http_app(api_key: str) -> Starlette:
+    """The same tools over HTTP at /mcp, for hosting the server online.
+
+    Every call needs the key: the tools spend the owner's LLM quota.
+    """
+    if not api_key:
+        raise ValueError("Set MCP_API_KEY before serving MCP over HTTP")
+    expected = f"Bearer {api_key}".encode()
+    # Stateless: the host may stop idle copies or send calls to different ones
+    sessions = StreamableHTTPSessionManager(app=server, stateless=True, json_response=True)
+
+    async def handle_mcp(scope, receive, send) -> None:
+        sent = dict(scope["headers"]).get(b"authorization", b"")
+        if not secrets.compare_digest(sent, expected):
+            await JSONResponse({"error": "unauthorized"}, status_code=401)(scope, receive, send)
+            return
+        await sessions.handle_request(scope, receive, send)
+
+    async def health(_request) -> JSONResponse:
+        return JSONResponse({"status": "ok"})
+
+    @asynccontextmanager
+    async def lifespan(_app):
+        async with sessions.run():
+            yield
+
+    return Starlette(routes=[Route("/health", health), Mount("/mcp", app=handle_mcp)], lifespan=lifespan)
