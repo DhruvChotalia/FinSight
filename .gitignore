@@ -58,6 +58,7 @@ data/
 *.bin
 *.safetensors
 *.gguf
+/models/
 checkpoints/
 
 # Logs

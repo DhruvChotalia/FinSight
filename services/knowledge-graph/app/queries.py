@@ -1,6 +1,6 @@
 import logging
 from neo4j import AsyncDriver
-from .models import RiskEvidence, RiskProfile, CompanyConnection, GraphStats, ShortestPath, CommunityClusters
+from .models import NewsItem, RiskEvidence, RiskProfile, CompanyConnection, GraphStats, ShortestPath, CommunityClusters
 
 from .instrumentation import set_risk_score, timed_query
 
@@ -72,6 +72,23 @@ async def get_risk_evidence(driver: AsyncDriver, ticker: str) -> list[RiskEviden
             ticker=ticker,
         )
         return [RiskEvidence(**row) for row in await result.data()]
+
+
+@timed_query("company_news")
+async def get_company_news(driver: AsyncDriver, ticker: str, limit: int = 10) -> list[NewsItem]:
+    """The company's latest news, with the sentiment our fine-tuned model gave each headline."""
+    async with driver.session() as session:
+        result = await session.run(
+            """
+            MATCH (c:Company {ticker: $ticker})<-[:PUBLISHED_BY]-(d:Document {sourceType: 'news'})
+            RETURN split(d.rawContent, '\\n')[0] AS headline, d.sentiment AS sentiment,
+                   d.publishedAt AS publishedAt, d.url AS url
+            ORDER BY publishedAt DESC
+            LIMIT $limit
+            """,
+            ticker=ticker, limit=limit,
+        )
+        return [NewsItem(**row) for row in await result.data()]
 
 
 @timed_query("company_connections")

@@ -26,11 +26,36 @@ Macro-F1 is the main score because about two thirds of the posts are Neutral, so
 
 Of the 196 mistakes, 188 mix up Neutral with a direction. Only 8 call bad news good or good news bad.
 
+## Shrunk to run without a GPU
+
+`finsight_llama_export.ipynb` merges the adapter into Llama 3.2 3B and stores the weights in about 4 bits each (`Q4_K_M`), so the model runs on an ordinary CPU with [llama.cpp](https://github.com/ggml-org/llama.cpp). The same 2,333 posts were tested again through the llama.cpp server:
+
+| Version | Size | Accuracy | Macro-F1 |
+|---|---|---|---|
+| Fine-tuned adapter | | 91.6% | 0.894 |
+| Shrunk model | 2.02 GB (16-bit: 6.43 GB) | 91.4% | 0.892 |
+
+Median time per post was 1.7 seconds on Kaggle's 4-core CPU. **Model:** [DhruvChotalia/Llama-3.2-3B-FinSight-Sentiment-GGUF](https://huggingface.co/DhruvChotalia/Llama-3.2-3B-FinSight-Sentiment-GGUF).
+
+## How FinSight uses it
+
+News headline → Kafka → NLP pipeline → `POST /sentiment` in the LLM engine → the llama.cpp server → the label is saved with the article in Neo4j → "Latest News" on the company page.
+
+- The server can only answer with one of the three labels.
+- If the model is off, the article is saved without a label. No other model fills in.
+
+`.github/workflows/sentiment.yml` tests this path with the real model on a GitHub runner. To run it on your own computer, allow Docker about 6 GB of memory (4 GB wasn't enough next to the other services):
+
+1. Download `llama-3.2-3b-finsight-sentiment-Q4_K_M.gguf` from the model page into `models/` in the project folder.
+2. Run `docker compose --profile sentiment up -d`.
+
+If the model runs somewhere else, set `SENTIMENT_MODEL_URL` in `services/llm-engine/.env` to its address.
+
 ## Limits
 
 - The data is short English posts from Twitter, mostly 2019 and 2020. It hasn't been tested on long filings.
 - The dataset card doesn't say who assigned the labels or how.
-- FinSight doesn't use this model yet: the running app answers questions with Gemini, Claude or Azure OpenAI.
+- FinSight uses it for one job, labelling news headlines. Questions are answered by Gemini, Claude or Azure OpenAI.
 
 ## Run it again
 

@@ -1,0 +1,64 @@
+name: Fine-tuned model — End-to-end test
+
+# Runs FinSight's own fine-tuned Llama 3.2 3B on the GitHub runner's CPU, together with
+# the services that news passes through. Needs no secrets: the model is public.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "services/llm-engine/**"
+      - "services/nlp-pipeline/**"
+      - "services/knowledge-graph/**"
+      - "services/ingestion/**"
+      - "tests/sentiment/**"
+      - "docker-compose.yml"
+      - ".github/workflows/sentiment.yml"
+  workflow_dispatch:
+
+env:
+  MODEL_FILE: llama-3.2-3b-finsight-sentiment-Q4_K_M.gguf
+  MODEL_SHA256: 0e981716662114bbbee38788dcd506ad9b30cd4b68376846a5ebe2c64fa0c06b
+  SERVICES: zookeeper kafka neo4j knowledge-graph llm-engine nlp-pipeline kafka-consumer gateway sentiment-model
+
+jobs:
+  sentiment:
+    name: News to sentiment label
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/cache@v4
+        with:
+          path: models
+          key: ${{ env.MODEL_SHA256 }}
+
+      - name: Get the model and check it is the tested file
+        run: |
+          mkdir -p models
+          [ -f "models/$MODEL_FILE" ] || curl -sSfL --retry 5 -o "models/$MODEL_FILE" \
+            "https://huggingface.co/DhruvChotalia/Llama-3.2-3B-FinSight-Sentiment-GGUF/resolve/main/$MODEL_FILE"
+          echo "$MODEL_SHA256  models/$MODEL_FILE" | sha256sum -c
+
+      # --no-deps: the services left out (search, agents, Teams, website) aren't part of this path
+      - name: Start the platform
+        run: docker compose --profile sentiment --profile ingestion up -d --build --no-deps $SERVICES
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Test the model inside FinSight
+        run: |
+          pip install -q -r services/ingestion/producers/requirements.txt pandas==2.2.3
+          python tests/sentiment/check_sentiment.py
+
+      - name: Show memory use
+        if: always()
+        run: docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}'
+
+      - name: Show logs
+        if: failure()
+        run: |
+          docker compose ps -a
+          for s in $SERVICES; do echo "=== $s"; docker logs --tail 40 "finsight-$s" || true; done

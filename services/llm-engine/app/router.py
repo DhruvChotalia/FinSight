@@ -1,9 +1,10 @@
 import logging
 from fastapi import APIRouter, HTTPException, Query
-from .models import AskRequest, SummarizeRequest, LLMAnswer, RiskSummary, RiskExtraction, RiskExtractionRequest
+from .models import AskRequest, SummarizeRequest, LLMAnswer, RiskSummary, RiskExtraction, RiskExtractionRequest, Sentiment, SentimentRequest
 from .rag_pipeline import answer_question, summarize_company
 from .inference_client import model_name
 from .risk_extractor import extract_risks
+from .sentiment import MODEL_NAME, SentimentUnavailable, classify
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -46,6 +47,15 @@ async def extract_filing_risks(req: RiskExtractionRequest):
     except Exception as e:
         log.exception("Risk extraction error: %s", e)
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/sentiment", response_model=Sentiment)
+async def news_sentiment(req: SentimentRequest):
+    """Sentiment of a headline, from FinSight's own fine-tuned model."""
+    try:
+        return Sentiment(label=await classify(req.text), model=MODEL_NAME)
+    except SentimentUnavailable as e:
+        raise HTTPException(status_code=503, detail=str(e))
 
 
 @router.get("/analyze/{ticker}", response_model=LLMAnswer)

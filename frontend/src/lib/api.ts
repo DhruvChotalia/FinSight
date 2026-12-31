@@ -25,6 +25,13 @@ export interface RiskEvidence {
   url: string | null
 }
 
+export interface NewsItem {
+  headline: string
+  sentiment: 'Bearish' | 'Bullish' | 'Neutral' | null
+  publishedAt: string | null
+  url: string | null
+}
+
 export interface CompanyConnection {
   ticker: string
   name: string
@@ -96,6 +103,9 @@ export const fetchRiskProfile = (ticker: string) =>
 
 export const fetchRiskEvidence = (ticker: string) =>
   api.get<RiskEvidence[]>(`/graph/company/${ticker}/risk-evidence`).then(r => r.data)
+
+export const fetchNews = (ticker: string) =>
+  api.get<NewsItem[]>(`/graph/company/${ticker}/news`).then(r => r.data)
 
 export const fetchConnections = (ticker: string) =>
   api.get<{ ticker: string; connections: CompanyConnection[] }>(

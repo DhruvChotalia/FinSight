@@ -3,7 +3,7 @@ import os
 import httpx
 from fastapi import APIRouter, HTTPException, BackgroundTasks
 from .models import ExtractedEntity, FinancialEvent, ProcessedDocument
-from .extractor import extract_entities, extract_relations, keep_filing_entities
+from .extractor import extract_entities, extract_relations, keep_filing_entities, keep_news_entities
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -42,10 +42,28 @@ async def add_llm_risks(client: httpx.AsyncClient, doc: ProcessedDocument) -> Pr
     })
 
 
+async def add_sentiment(client: httpx.AsyncClient, doc: ProcessedDocument) -> ProcessedDocument:
+    """
+    Label a news article from its headline (the first line), the kind of text the model was
+    trained on. If the model is unavailable, the article is stored without a label.
+    """
+    if not LLM_SERVICE_URL or doc.sourceType != "news":
+        return doc
+    headline = doc.rawContent.strip().split("\n")[0][:1000]
+    try:
+        resp = await client.post(f"{LLM_SERVICE_URL}/sentiment", json={"text": headline})
+        resp.raise_for_status()
+        return doc.model_copy(update={"sentiment": resp.json()["label"]})
+    except Exception as e:
+        log.error("No sentiment for eventId=%s: %s", doc.eventId, e)
+        return doc
+
+
 async def forward_downstream(doc: ProcessedDocument):
     """Send the processed document to the graph service, then the retrieval service."""
     async with httpx.AsyncClient(timeout=1800.0) as client:   # rate limits can make a filing wait
-        payload = (await add_llm_risks(client, doc)).model_dump()
+        doc = await add_llm_risks(client, doc)
+        payload = (await add_sentiment(client, doc)).model_dump()
         for url, name in [
             (f"{GRAPH_SERVICE_URL}/ingest", "graph-service"),
             (f"{RETRIEVAL_SERVICE_URL}/index", "retrieval-service"),
@@ -66,6 +84,8 @@ async def process_document(event: FinancialEvent, background_tasks: BackgroundTa
     entities = extract_entities(event.rawContent)
     if event.source == "sec-filing" and event.ticker:
         entities = keep_filing_entities(entities, event.ticker)
+    elif event.source == "news":
+        entities = keep_news_entities(entities)
     relations = extract_relations(entities, event.ticker)
 
     doc = ProcessedDocument(

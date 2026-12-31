@@ -40,6 +40,7 @@ class ProcessedDocument(BaseModel):
     entities: list[ExtractedEntity]
     relations: list[EntityRelation]
     entityCount: int = Field(default=0)
+    sentiment: Optional[str] = None  # news only: Bearish | Bullish | Neutral
 
     def model_post_init(self, __context):
         self.entityCount = len(self.entities)

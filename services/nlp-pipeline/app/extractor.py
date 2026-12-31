@@ -139,6 +139,18 @@ def keep_filing_entities(entities: list[ExtractedEntity], source_ticker: str) ->
     return kept
 
 
+def keep_news_entities(entities: list[ExtractedEntity]) -> list[ExtractedEntity]:
+    """
+    Keep only companies FinSight knows. In headlines spaCy also labels words such as "EPS" or
+    "Key Takeaways" as companies, and a person in the text often has no role at the company.
+    """
+    known = set(TICKER_MAP.values())
+    return [
+        e for e in entities
+        if e.label != "PERSON" and (e.label not in ("ORG", "TICKER") or e.normalizedText in known)
+    ]
+
+
 def extract_relations(entities: list[ExtractedEntity], source_ticker: str | None) -> list[EntityRelation]:
     """Derive relations between extracted entities."""
     relations = []

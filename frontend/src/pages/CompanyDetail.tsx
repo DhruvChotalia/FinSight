@@ -1,9 +1,11 @@
 import { useParams, Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, Building2, AlertTriangle, Users, Scale, Quote } from 'lucide-react'
+import { ArrowLeft, Building2, AlertTriangle, Users, Scale, Quote, Newspaper } from 'lucide-react'
 import { RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis, ResponsiveContainer, Tooltip } from 'recharts'
-import { fetchRiskProfile, fetchRiskEvidence, fetchConnections } from '@/lib/api'
+import { fetchRiskProfile, fetchRiskEvidence, fetchConnections, fetchNews } from '@/lib/api'
 import { RiskScoreGauge } from '@/components/ui/RiskScoreGauge'
+
+const SENTIMENT_COLOR = { Bullish: 'text-risk-low', Bearish: 'text-risk-high', Neutral: 'text-text-muted' }
 
 export default function CompanyDetail() {
   const { ticker = '' } = useParams<{ ticker: string }>()
@@ -23,6 +25,12 @@ export default function CompanyDetail() {
   const { data: evidence } = useQuery({
     queryKey: ['risk-evidence', sym],
     queryFn: () => fetchRiskEvidence(sym),
+    enabled: !!profile,
+  })
+
+  const { data: news } = useQuery({
+    queryKey: ['news', sym],
+    queryFn: () => fetchNews(sym),
     enabled: !!profile,
   })
 
@@ -154,6 +162,32 @@ export default function CompanyDetail() {
           </div>
         </div>
       </div>
+
+      {/* Headlines, labelled by our own fine-tuned model */}
+      {news && news.length > 0 && (
+        <div className="panel p-4">
+          <div className="flex items-center gap-2 mb-3">
+            <Newspaper className="w-3.5 h-3.5 text-brand" />
+            <h2 className="stat-label">Latest News ({news.length})</h2>
+          </div>
+          <div className="space-y-2">
+            {news.map(n => (
+              <div key={n.url ?? n.headline} className="flex items-start gap-3 text-xs">
+                <span className={`font-mono w-16 shrink-0 ${n.sentiment ? SENTIMENT_COLOR[n.sentiment] : 'text-text-muted'}`}>
+                  {n.sentiment ?? 'No label'}
+                </span>
+                {n.url ? (
+                  <a href={n.url} target="_blank" rel="noreferrer" className="text-text-secondary hover:text-brand">{n.headline}</a>
+                ) : <span className="text-text-secondary">{n.headline}</span>}
+                <span className="ml-auto shrink-0 text-2xs text-text-muted">{n.publishedAt?.slice(0, 10)}</span>
+              </div>
+            ))}
+          </div>
+          <p className="text-2xs text-text-muted mt-3">
+            Labelled by FinSight's fine-tuned Llama 3.2 3B from the headline only. Not investment advice.
+          </p>
+        </div>
+      )}
 
       {/* Sentences from the company's own filing that back each risk */}
       {evidence && evidence.length > 0 && (

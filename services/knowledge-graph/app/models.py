@@ -32,6 +32,7 @@ class ProcessedDocument(BaseModel):
     entities: list[ExtractedEntity]
     relations: list[EntityRelation]
     entityCount: int = 0
+    sentiment: Optional[str] = None  # news only: Bearish | Bullish | Neutral
 
 
 # ── Outbound (query responses) ────────────────────────────────────────────────
@@ -50,6 +51,13 @@ class RiskProfile(BaseModel):
 class RiskEvidence(BaseModel):
     risk: str
     quote: str                      # sentence copied from the filing
+    publishedAt: Optional[str]
+    url: Optional[str]
+
+
+class NewsItem(BaseModel):
+    headline: str
+    sentiment: Optional[str]        # empty if the model was unavailable
     publishedAt: Optional[str]
     url: Optional[str]
 

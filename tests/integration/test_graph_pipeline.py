@@ -46,6 +46,16 @@ class TestDocumentIngestion:
         # Relationship weights increment on merge but nodes stay unique
         assert len(data["riskFactors"]) == len(set(data["riskFactors"]))
 
+    async def test_news_keeps_its_sentiment(self, graph_client: AsyncClient, sample_document: dict):
+        article = {**sample_document, "eventId": "news-sentiment-1", "sourceType": "news", "sentiment": "Bullish",
+                   "rawContent": "Apple beats estimates\nSales rose.", "url": "https://news.test/1"}
+        await graph_client.post("/ingest", json=article)
+        await graph_client.post("/ingest", json={**article, "sentiment": None})   # the model was down on a re-send
+
+        news = (await graph_client.get(f"/company/{article['sourceTicker']}/news")).json()
+        item = next(n for n in news if n["url"] == article["url"])
+        assert (item["headline"], item["sentiment"]) == ("Apple beats estimates", "Bullish")
+
     async def test_ingest_multiple_documents_same_ticker(
         self,
         graph_client: AsyncClient,

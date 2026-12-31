@@ -80,6 +80,17 @@ class RiskExtraction(BaseModel):
     rejected: int                   # risks dropped because their quote isn't in the text
 
 
+# ── News sentiment ────────────────────────────────────────────────────────────
+
+class SentimentRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=1000, description="A headline or short post")
+
+
+class Sentiment(BaseModel):
+    label: str                      # Bearish | Bullish | Neutral
+    model: str
+
+
 # ── Fine-tuning dataset ───────────────────────────────────────────────────────
 
 class TrainingExample(BaseModel):

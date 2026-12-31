@@ -154,6 +154,21 @@ services:
       - knowledge-graph
     restart: unless-stopped
 
+  # ─── FinSight's own fine-tuned model (Layer 4) ───────────────────────────
+  # Needs the 2 GB model file in ./models: see services/llm-engine/fine_tuning/README.md
+  sentiment-model:
+    image: ghcr.io/ggml-org/llama.cpp:server-v1.2.0
+    container_name: finsight-sentiment-model
+    profiles: ["sentiment"]
+    command: >-
+      -m /models/llama-3.2-3b-finsight-sentiment-Q4_K_M.gguf
+      --host 0.0.0.0 --port 8080 -c 1024 -np 1
+    ports:
+      - "127.0.0.1:8007:8080"
+    volumes:
+      - ./models:/models:ro
+    restart: "no"   # needs over 2 GB of memory: never start it again unasked
+
   # ─── Retrieval Service (Layer 3) ─────────────────────────────────────────
   retrieval:
     build:
@@ -203,6 +218,22 @@ services:
     depends_on:
       - kafka
       - kafka-consumer
+    restart: on-failure:3
+
+  news-producer:
+    build:
+      context: ./services/ingestion/producers
+    container_name: finsight-news-producer
+    profiles: ["news"]
+    command: ["python", "news_producer.py"]
+    env_file:
+      - ./services/ingestion/producers/.env.example
+      - path: ./services/ingestion/producers/.env
+        required: false
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+    depends_on:
+      - kafka
     restart: on-failure:3
 
   kafka-consumer:

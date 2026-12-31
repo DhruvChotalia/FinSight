@@ -2,7 +2,10 @@ import sys
 import os
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from app.extractor import extract_entities, extract_relations, keep_filing_entities, normalize_entity
+from app.extractor import (
+    extract_entities, extract_relations, keep_filing_entities, keep_news_entities, normalize_entity,
+)
+from app.models import ExtractedEntity
 
 
 def test_ticker_extraction():
@@ -85,6 +88,15 @@ def test_regulator_extraction():
 def test_company_names_match_whole_words_only():
     assert normalize_entity("Rio Metals Group", "ORG") == "Rio Metals Group"
     assert normalize_entity("Meta", "ORG") == "Meta Platforms Inc."
+
+
+def test_news_keeps_only_known_companies():
+    def entity(label, name):
+        return ExtractedEntity(text=name, label=label, normalizedText=name, startChar=0, endChar=0)
+
+    entities = [entity("ORG", "Apple Inc."), entity("ORG", "Key Takeaways"), entity("PERSON", "Jim Cramer"),
+                entity("RISK_FACTOR", "credit risk")]
+    assert [e.normalizedText for e in keep_news_entities(entities)] == ["Apple Inc.", "credit risk"]
 
 
 def test_filing_relations_only_involve_the_filer():
