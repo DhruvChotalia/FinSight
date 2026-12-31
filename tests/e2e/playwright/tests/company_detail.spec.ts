@@ -41,6 +41,13 @@ test.describe('Company Detail Page', () => {
     await expect(page).toHaveURL('/company/MSFT')
   })
 
+  test('news shows its sentiment, or says there is no label', async ({ page }) => {
+    await page.goto('/company/AAPL')
+    await expect(page.getByText('Shares jump after strong quarter')).toBeVisible()
+    await expect(page.getByText('Bullish', { exact: true })).toBeVisible()
+    await expect(page.getByText('No label', { exact: true })).toBeVisible()
+  })
+
   test('radar chart SVG renders', async ({ page }) => {
     await page.goto('/company/AAPL')
     // Recharts renders SVG

@@ -3,6 +3,7 @@ import { useMutation } from '@tanstack/react-query'
 import { Send, Bot, User, Loader2, ExternalLink, ChevronDown, ChevronUp } from 'lucide-react'
 import { askQuestion } from '@/lib/api'
 import type { LLMAnswer } from '@/lib/api'
+import { AnswerText } from '@/components/ui/AnswerText'
 import { clsx } from 'clsx'
 
 interface Message {
@@ -19,7 +20,7 @@ const SUGGESTED = [
   "Summarize Goldman Sachs' main risk factors",
 ]
 
-function CitationCard({ citation }: { citation: LLMAnswer['citations'][0] }) {
+function CitationCard({ citation, number }: { citation: LLMAnswer['citations'][0]; number: number }) {
   return (
     <a
       href={citation.url ?? '#'}
@@ -30,6 +31,7 @@ function CitationCard({ citation }: { citation: LLMAnswer['citations'][0] }) {
     >
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 mb-1">
+          <span className="text-2xs font-mono text-brand">[{number}]</span>
           <span className="text-2xs font-mono bg-surface-elevated px-1.5 py-0.5 rounded text-text-muted uppercase">
             {citation.sourceType}
           </span>
@@ -58,7 +60,7 @@ function AssistantMessage({ msg }: { msg: Message }) {
       <div className="flex-1 min-w-0">
         {/* Answer */}
         <div className="panel-elevated p-4 rounded-lg">
-          <p className="text-sm text-text-primary leading-relaxed whitespace-pre-wrap">{msg.content}</p>
+          <AnswerText text={msg.content} sourceUrls={citations.map(c => c.url)} />
           {msg.answer && (
             <div className="flex items-center gap-3 mt-3 pt-3 border-t border-surface-border text-2xs text-text-muted font-mono">
               <span>{msg.answer.contextChunksUsed} chunks</span>
@@ -81,7 +83,7 @@ function AssistantMessage({ msg }: { msg: Message }) {
             </button>
             {showCitations && (
               <div className="mt-2 grid grid-cols-1 gap-1.5">
-                {citations.map(c => <CitationCard key={c.chunkId} citation={c} />)}
+                {citations.map((c, i) => <CitationCard key={c.chunkId} citation={c} number={i + 1} />)}
               </div>
             )}
           </div>
@@ -105,6 +107,14 @@ export default function AskAI() {
         role: 'assistant',
         content: data.answer,
         answer: data,
+      }])
+    },
+    // Without this, a failed question would look like the chat ignored it
+    onError: () => {
+      setMessages(prev => [...prev, {
+        id: crypto.randomUUID(),
+        role: 'assistant',
+        content: "Sorry, I couldn't answer that: a service failed or took too long. Please try again.",
       }])
     },
   })

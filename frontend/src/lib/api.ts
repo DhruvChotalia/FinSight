@@ -123,7 +123,8 @@ export const searchDocuments = (params: {
 export const askQuestion = (payload: {
   query: string; ticker?: string; top_k?: number
 }) =>
-  api.post<LLMAnswer>('/llm/ask', payload).then(r => r.data)
+  api.post<LLMAnswer>('/llm/ask', payload, { timeout: 65_000 })   // just over the gateway's 60 s limit
+    .then(r => r.data)
 
 export const fetchAlerts = (params?: { hours?: number; ticker?: string }) =>
   api.get<RiskAlert[]>('/alerts', { params }).then(r => r.data)

@@ -34,6 +34,23 @@ test.describe('Ask AI Page', () => {
     await expect(page.getByText(MOCK_LLM_ANSWER.answer.slice(0, 40))).toBeVisible()
   })
 
+  test('a failed question shows an error instead of nothing', async ({ page }) => {
+    await page.route('**/api/llm/ask', route => route.fulfill({ status: 500, json: { detail: 'timeout' } }))
+    await page.getByText('What are the top risk factors for JPMorgan Chase?').click()
+    await expect(page.getByText(/couldn't answer that/)).toBeVisible()
+  })
+
+  test('shows formatting and source numbers instead of raw symbols', async ({ page }) => {
+    await page.route('**/api/llm/ask', route => route.fulfill({
+      json: { ...MOCK_LLM_ANSWER, answer: '### Findings\n* **Credit risk:** defaults could rise [chunk_0, chunk_4].' },
+    }))
+    await page.getByText('What are the top risk factors for JPMorgan Chase?').click()
+    await expect(page.locator('strong', { hasText: 'Credit risk:' })).toBeVisible()
+    await expect(page.getByText('[1]', { exact: true })).toBeVisible()
+    await expect(page.getByText('[5]', { exact: true })).toBeVisible()
+    await expect(page.getByText(/chunk_|\*\*|###/)).toHaveCount(0)
+  })
+
   test('answer shows citation count toggle', async ({ page }) => {
     await page.getByText('What are the top risk factors for JPMorgan Chase?').click()
     await expect(page.getByText('1 source')).toBeVisible()

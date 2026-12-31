@@ -59,6 +59,11 @@ export const MOCK_SEARCH_RESULTS = {
   searchMode: 'hybrid',
 }
 
+export const MOCK_NEWS = [
+  { headline: 'Shares jump after strong quarter', sentiment: 'Bullish', publishedAt: '2026-12-30T10:00:00Z', url: 'https://news.test/1' },
+  { headline: 'Article saved while the model was off', sentiment: null, publishedAt: '2026-12-29T10:00:00Z', url: 'https://news.test/2' },
+]
+
 export const MOCK_LLM_ANSWER = {
   answer: 'Apple faces regulatory risk primarily from the SEC and FTC related to antitrust. Additionally, credit risk and market volatility are cited in their 10-K filings.',
   citations: [
@@ -114,6 +119,11 @@ export async function mockAllAPIs(page: Page): Promise<void> {
   // Risk evidence
   await page.route('**/api/graph/company/*/risk-evidence', (route: Route) => {
     route.fulfill({ json: [] })
+  })
+
+  // News
+  await page.route('**/api/graph/company/*/news', (route: Route) => {
+    route.fulfill({ json: MOCK_NEWS })
   })
 
   // Connections

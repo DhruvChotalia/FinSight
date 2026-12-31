@@ -27,7 +27,7 @@ async def _retrieve_chunks(
     if source_type:
         params["source_type"] = source_type
 
-    async with httpx.AsyncClient(timeout=15.0) as client:
+    async with httpx.AsyncClient(timeout=30.0) as client:
         response = await client.get(f"{RETRIEVAL_URL}/search", params=params)
         response.raise_for_status()
 
