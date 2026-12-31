@@ -110,6 +110,13 @@ export async function mockAllAPIs(page: Page): Promise<void> {
   await page.route('**/api/graph/stats', (route: Route) =>
     route.fulfill({ json: MOCK_GRAPH_STATS }))
 
+  // Companies grouped by shared risks
+  await page.route('**/api/graph/communities', (route: Route) =>
+    route.fulfill({ json: { method: 'louvain', clusters: [
+      { clusterId: 1, companies: ['AAPL', 'JPM', 'MSFT'] },
+      { clusterId: 9, companies: ['BAC'] },
+    ] } }))
+
   // Risk profile — any ticker
   await page.route('**/api/graph/company/*/risk-profile', (route: Route) => {
     const ticker = route.request().url().split('/company/')[1]?.split('/')[0] ?? 'AAPL'

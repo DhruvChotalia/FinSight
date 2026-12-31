@@ -103,6 +103,11 @@ export interface GraphStats {
   documentCount: number
 }
 
+export interface Communities {
+  method: 'louvain' | 'shared-risk'
+  clusters: Array<{ clusterId: number; companies: string[] }>
+}
+
 // ── API calls ─────────────────────────────────────────────────────────────────
 
 export const fetchRiskProfile = (ticker: string) =>
@@ -124,6 +129,9 @@ export const fetchConnections = (ticker: string) =>
 
 export const fetchGraphStats = () =>
   api.get<GraphStats>('/graph/stats').then(r => r.data)
+
+export const fetchCommunities = () =>
+  api.get<Communities>('/graph/communities').then(r => r.data)
 
 export const searchDocuments = (params: {
   q: string; mode?: string; ticker?: string; top?: number

@@ -67,6 +67,21 @@ test.describe('Dashboard', () => {
     await expect(page).toHaveURL('/alerts')
   })
 
+  test('shows which companies share risks and which stand alone', async ({ page }) => {
+    await page.goto('/')
+    const section = page.getByRole('region', { name: 'Companies that share risks' })
+    await expect(section.getByText('Group 1 · 3 companies')).toBeVisible()
+    await expect(section.getByText('Not in a group')).toBeVisible()
+    await section.getByRole('link', { name: 'BAC' }).click()
+    await expect(page).toHaveURL('/company/BAC')
+  })
+
+  test('says so when company groups are unavailable', async ({ page }) => {
+    await page.route('**/api/graph/communities', route => route.fulfill({ status: 500 }))
+    await page.goto('/')
+    await expect(page.getByText('Groups are unavailable right now')).toBeVisible()
+  })
+
   test('activity chart renders', async ({ page }) => {
     await page.goto('/')
     // Recharts renders SVG elements

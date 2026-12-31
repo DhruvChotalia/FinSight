@@ -4,7 +4,7 @@ import { Activity, Database, FileText, TrendingUp, ArrowRight } from 'lucide-rea
 import { ResponsiveContainer,
          AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts'
 import { format, isSameDay, subDays } from 'date-fns'
-import { fetchGraphStats, fetchAlerts, fetchHealth, fetchIndexStats, fetchRiskProfile } from '@/lib/api'
+import { fetchCommunities, fetchGraphStats, fetchAlerts, fetchHealth, fetchIndexStats, fetchRiskProfile } from '@/lib/api'
 import type { RiskAlert } from '@/lib/api'
 import { AlertFeed } from '@/components/ui/AlertFeed'
 import { RiskScoreGauge } from '@/components/ui/RiskScoreGauge'
@@ -64,6 +64,51 @@ function RiskCompanyCard({ ticker }: { ticker: string }) {
         </div>
       )}
     </Link>
+  )
+}
+
+function TickerLinks({ tickers }: { tickers: string[] }) {
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {tickers.map(t => (
+        <Link key={t} to={`/company/${t}`}
+          className="font-mono text-xs bg-surface px-2 py-1 rounded border border-surface-border text-text-primary hover:border-brand/40 transition-colors">
+          {t}
+        </Link>
+      ))}
+    </div>
+  )
+}
+
+/** Groups found by Louvain community detection in the knowledge graph. */
+function RiskCommunities() {
+  const { data, isPending } = useQuery({ queryKey: ['communities'], queryFn: fetchCommunities, retry: false })
+  const clusters = data?.method === 'louvain' ? data.clusters : []
+  const groups = clusters.filter(c => c.companies.length > 1)
+  const alone = clusters.filter(c => c.companies.length === 1).flatMap(c => c.companies)
+
+  return (
+    <section aria-label="Companies that share risks" className="panel p-4 space-y-3">
+      <div>
+        <h2 className="text-xs font-semibold text-text-secondary uppercase tracking-widest">Companies That Share Risks</h2>
+        <p className="text-2xs text-text-muted mt-1">Grouped by Louvain community detection on the knowledge graph</p>
+      </div>
+      {clusters.length === 0 && (
+        <p className="text-xs text-text-muted">{isPending ? 'Finding groups…' : 'Groups are unavailable right now'}</p>
+      )}
+      {groups.map((g, i) => (
+        <div key={g.clusterId} className="space-y-1.5">
+          <p className="text-xs text-text-secondary">Group {i + 1} · {g.companies.length} companies</p>
+          <TickerLinks tickers={g.companies} />
+        </div>
+      ))}
+      {alone.length > 0 && (
+        <div className="space-y-1.5">
+          <p className="text-xs text-text-secondary">Not in a group</p>
+          <TickerLinks tickers={alone} />
+        </div>
+      )}
+    </section>
   )
 }
 
@@ -155,6 +200,8 @@ export default function Dashboard() {
               </AreaChart>
             </ResponsiveContainer>
           </div>
+
+          <RiskCommunities />
         </div>
 
         {/* Live alert feed */}
