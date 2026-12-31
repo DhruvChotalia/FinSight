@@ -3,6 +3,8 @@ Integration tests for the knowledge-graph service against a real Neo4j container
 Covers the full ingest → query pipeline: document ingestion, risk profiling,
 company connections, shortest path, community detection.
 """
+import asyncio
+
 import pytest
 from httpx import AsyncClient
 
@@ -194,6 +196,34 @@ class TestShortestPath:
         # AAPL → shared node → MSFT
         assert [path[0]["node"], path[-1]["node"]] == ["Apple Inc.", "Microsoft Corporation"]
         assert len(path) == 3
+
+
+class TestCommunities:
+    async def test_companies_sharing_risks_form_one_group(self, graph_client: AsyncClient):
+        risks = {
+            "JPMorgan Chase & Co.": ["branch closures", "mortgage defaults"],
+            "Bank of America Corporation": ["branch closures", "mortgage defaults"],
+            "Tesla Inc.": ["battery shortages"],
+        }
+        for company, names in risks.items():
+            resp = await graph_client.post("/ingest", json={
+                "eventId": f"community-{company}", "sourceTicker": None, "sourceType": "news",
+                "publishedAt": None, "url": None, "rawContent": company,
+                "entities": [{"text": company, "label": "ORG", "normalizedText": company,
+                              "startChar": 0, "endChar": len(company)}],
+                "relations": [{"source": company, "sourceLabel": "ORG", "relation": "HAS_RISK_FACTOR",
+                               "target": risk, "targetLabel": "RISK_FACTOR"} for risk in names],
+            })
+            assert resp.status_code == 202
+
+        # Several at once: requests used to share one projection name and break each other
+        replies = await asyncio.gather(*(graph_client.get("/graph/communities") for _ in range(4)))
+        for reply in replies:
+            data = reply.json()
+            assert data["method"] == "louvain"
+            group = next(c["companies"] for c in data["clusters"] if "JPM" in c["companies"])
+            assert "BAC" in group
+            assert "TSLA" not in group
 
 
 class TestGraphStats:

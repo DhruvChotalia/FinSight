@@ -96,5 +96,6 @@ class ShortestPath(BaseModel):
 
 
 class CommunityClusters(BaseModel):
+    method: str                     # louvain, or shared-risk when GDS is missing
     clusters: list[dict]            # [{clusterId, companies, dominantRisk}]
     totalClusters: int

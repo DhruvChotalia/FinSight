@@ -1,5 +1,8 @@
 import logging
+from uuid import uuid4
+
 from neo4j import AsyncDriver
+from neo4j.exceptions import ClientError
 from .models import CompanyPrice, NewsItem, RiskEvidence, RiskProfile, CompanyConnection, GraphStats, ShortestPath, CommunityClusters
 
 from .instrumentation import set_risk_score, timed_query
@@ -223,42 +226,30 @@ async def get_top_risk_companies(driver: AsyncDriver, risk_factor: str, limit: i
 @timed_query("community_clusters")
 async def get_community_clusters(driver: AsyncDriver) -> CommunityClusters:
     """
-    Louvain community detection via GDS — groups companies by shared risk exposure.
-    Falls back to manual clustering if GDS plugin is not available.
+    Louvain community detection: companies that share many risk factors end up in one group.
+    Without the GDS plugin it lists the companies behind each common risk instead,
+    and `method` tells the caller which of the two they got.
     """
+    graph = f"risk-{uuid4()}"   # a name per request, so two requests cannot collide
     async with driver.session() as session:
         try:
-            # Project an in-memory graph for GDS
-            await session.run(
+            projection = await session.run(
                 """
-                CALL gds.graph.project.cypher(
-                    'riskGraph',
-                    'MATCH (c:Company) RETURN id(c) AS id',
-                    'MATCH (c1:Company)-[:HAS_RISK|HAS_RISK_FACTOR]->(r:RiskFactor)<-[:HAS_RISK|HAS_RISK_FACTOR]-(c2:Company)
-                     RETURN id(c1) AS source, id(c2) AS target, count(r) AS weight'
-                ) YIELD graphName
-                """
+                MATCH (a:Company)
+                OPTIONAL MATCH (a)-[:HAS_RISK|HAS_RISK_FACTOR]->(r:RiskFactor)<-[:HAS_RISK|HAS_RISK_FACTOR]-(b:Company)
+                WHERE elementId(a) < elementId(b)
+                WITH a, b, count(DISTINCT r) AS shared
+                RETURN gds.graph.project($graph, a, b,
+                    {relationshipProperties: {shared: toFloat(shared)}},
+                    {undirectedRelationshipTypes: ['*']})
+                """,
+                graph=graph,
             )
-            result = await session.run(
-                """
-                CALL gds.louvain.stream('riskGraph')
-                YIELD nodeId, communityId
-                MATCH (c:Company) WHERE id(c) = nodeId
-                RETURN communityId, collect(c.ticker) AS companies
-                ORDER BY communityId
-                """
-            )
-            rows = await result.data()
-            await session.run("CALL gds.graph.drop('riskGraph') YIELD graphName")
-
-            clusters = [
-                {"clusterId": row["communityId"], "companies": row["companies"]}
-                for row in rows
-            ]
-
-        except Exception:
-            # GDS not available — manual cluster by shared risk
-            log.warning("GDS not available — falling back to manual risk clustering")
+            await projection.consume()
+        except ClientError as exc:
+            if "Unknown function" not in str(exc):
+                raise
+            log.warning("GDS not available — listing companies by shared risk instead")
             result = await session.run(
                 """
                 MATCH (c:Company)-[:HAS_RISK|HAS_RISK_FACTOR]->(r:RiskFactor)
@@ -267,13 +258,32 @@ async def get_community_clusters(driver: AsyncDriver) -> CommunityClusters:
                 LIMIT 10
                 """
             )
-            rows = await result.data()
             clusters = [
                 {"clusterId": i, "companies": row["companies"], "dominantRisk": row["riskFactor"]}
-                for i, row in enumerate(rows)
+                for i, row in enumerate(await result.data())
             ]
+            return CommunityClusters(method="shared-risk", clusters=clusters, totalClusters=len(clusters))
 
-        return CommunityClusters(clusters=clusters, totalClusters=len(clusters))
+        try:
+            result = await session.run(
+                """
+                CALL gds.louvain.stream($graph, {relationshipWeightProperty: 'shared', concurrency: 1})
+                YIELD nodeId, communityId
+                WITH communityId, gds.util.asNode(nodeId) AS c ORDER BY c.ticker
+                WITH communityId, collect(coalesce(c.ticker, c.name)) AS companies
+                RETURN communityId, companies ORDER BY size(companies) DESC, companies[0]
+                """,
+                graph=graph,
+            )
+            clusters = [
+                {"clusterId": row["communityId"], "companies": row["companies"]}
+                for row in await result.data()
+            ]
+        finally:
+            # The projection lives in Neo4j's memory until it is dropped
+            await (await session.run("CALL gds.graph.drop($graph, false) YIELD graphName", graph=graph)).consume()
+
+        return CommunityClusters(method="louvain", clusters=clusters, totalClusters=len(clusters))
 
 
 @timed_query("fulltext_search")

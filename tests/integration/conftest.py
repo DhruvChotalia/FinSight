@@ -28,8 +28,9 @@ NEO4J_PASSWORD = "testpassword"
 
 @pytest.fixture(scope="session")
 def neo4j_container():
-    """Real Neo4j 5.18 container — session-scoped for speed."""
-    with Neo4jContainer("neo4j:5.18.0", username="neo4j", password=NEO4J_PASSWORD) as neo4j:
+    """Real Neo4j 5.18 container with the Graph Data Science plugin — session-scoped for speed."""
+    container = Neo4jContainer("neo4j:5.18.0", username="neo4j", password=NEO4J_PASSWORD)
+    with container.with_env("NEO4J_PLUGINS", '["graph-data-science"]') as neo4j:
         yield neo4j
 
 
