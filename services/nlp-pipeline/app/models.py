@@ -2,6 +2,11 @@ from pydantic import BaseModel, Field
 from typing import Optional
 
 
+class Price(BaseModel):
+    close: float
+    changePercent: float            # from the previous trading day
+
+
 class FinancialEvent(BaseModel):
     eventId: str
     source: str                     # "news" | "sec-filing" | "market-data"
@@ -10,6 +15,7 @@ class FinancialEvent(BaseModel):
     ticker: Optional[str] = None
     publishedAt: Optional[str] = None
     url: Optional[str] = None
+    price: Optional[Price] = None   # market-data only
 
 
 class ExtractedEntity(BaseModel):
@@ -41,6 +47,7 @@ class ProcessedDocument(BaseModel):
     relations: list[EntityRelation]
     entityCount: int = Field(default=0)
     sentiment: Optional[str] = None  # news only: Bearish | Bullish | Neutral
+    price: Optional[Price] = None    # market-data only
 
     def model_post_init(self, __context):
         self.entityCount = len(self.entities)

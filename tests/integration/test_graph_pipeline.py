@@ -56,6 +56,17 @@ class TestDocumentIngestion:
         item = next(n for n in news if n["url"] == article["url"])
         assert (item["headline"], item["sentiment"]) == ("Apple beats estimates", "Bullish")
 
+    async def test_a_newer_price_replaces_the_old_one(self, graph_client: AsyncClient, sample_document: dict):
+        ticker = sample_document["sourceTicker"]
+        for day, close in [("2026-12-29", 300.0), ("2026-12-30", 308.22)]:
+            await graph_client.post("/ingest", json={
+                **sample_document, "eventId": f"market-{ticker}", "sourceType": "market-data", "publishedAt": day,
+                "price": {"close": close, "changePercent": -0.95},
+            })
+        assert (await graph_client.get(f"/company/{ticker}/price")).json() == {
+            "close": 308.22, "changePercent": -0.95, "tradingDay": "2026-12-30"}
+        assert (await graph_client.get("/company/NOPRICE/price")).json() is None
+
     async def test_ingest_multiple_documents_same_ticker(
         self,
         graph_client: AsyncClient,

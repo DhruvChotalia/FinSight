@@ -14,6 +14,11 @@ class ExtractedEntity(BaseModel):
     evidence: Optional[str] = None  # sentence from the document that backs a risk
 
 
+class Price(BaseModel):
+    close: float
+    changePercent: float            # from the previous trading day
+
+
 class EntityRelation(BaseModel):
     source: str
     sourceLabel: str
@@ -33,6 +38,7 @@ class ProcessedDocument(BaseModel):
     relations: list[EntityRelation]
     entityCount: int = 0
     sentiment: Optional[str] = None  # news only: Bearish | Bullish | Neutral
+    price: Optional[Price] = None    # market-data only
 
 
 # ── Outbound (query responses) ────────────────────────────────────────────────
@@ -60,6 +66,10 @@ class NewsItem(BaseModel):
     sentiment: Optional[str]        # empty if the model was unavailable
     publishedAt: Optional[str]
     url: Optional[str]
+
+
+class CompanyPrice(Price):
+    tradingDay: str
 
 
 class CompanyConnection(BaseModel):

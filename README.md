@@ -9,11 +9,11 @@
 | Part | State |
 |---|---|
 | NLP pipeline, knowledge graph, gateway, dashboard, C# alerts service, tracing and monitoring | **Runs locally** with Docker Compose, no cloud accounts needed |
-| News and SEC filing ingestion | Kafka runs locally, but the topics are empty by default. The Python producers and Java consumer in `services/ingestion/` are run separately; the news producer needs a NewsAPI key. The `raw-market-data` topic has no producer yet |
-| LLM answers and AI agents | Code written; **needs Azure OpenAI / AI Foundry keys**. Without them the services start but can't generate answers |
-| Document search | Code written; **needs Azure AI Search and Azure OpenAI embedding keys** |
-| Teams alerts and Microsoft 365 calendar | Code written; needs Microsoft Graph credentials |
-| Llama 3.2 fine-tuning | **Done.** Llama 3.2 3B fine-tuned with QLoRA for financial news sentiment: macro-F1 0.894 on 2,333 held-out posts, against 0.544 before training and 0.744 for TF-IDF. Not connected to the app yet. [Model](https://huggingface.co/DhruvChotalia/Llama-3.2-3B-FinSight-Sentiment), [results and method](services/llm-engine/fine_tuning/README.md) |
+| Filing, news and price ingestion | **Runs locally.** 10-K risk sections from SEC EDGAR for 7 companies, plus headlines (NewsAPI) and daily closing prices (Alpha Vantage) for 8, go through Kafka and the Java consumer (Compose profiles `ingestion`, `news` and `market`). News and prices need free API keys, filings a contact email |
+| LLM answers and AI agents | **Runs locally** with a free Gemini API key. Claude and Azure OpenAI can be selected instead (`LLM_PROVIDER`) |
+| Document search | **Runs locally** on Neo4j: keyword and vector search combined, with free Gemini embeddings. Azure AI Search can be selected (`SEARCH_PROVIDER`) but hasn't been run |
+| Teams alerts and Microsoft 365 calendar | Alerts are posted to a Teams workflow link and retried if Teams is down. Tested against a stand-in that checks Microsoft's documented format, **not against real Teams**. The calendar needs Microsoft Graph credentials and hasn't been run |
+| Llama 3.2 fine-tuning | **Done.** Llama 3.2 3B fine-tuned with QLoRA for financial news sentiment: macro-F1 0.894 on 2,333 held-out posts, against 0.544 before training and 0.744 for TF-IDF. Shrunk to 2 GB for CPUs (macro-F1 0.892), it labels news headlines; a [GitHub workflow](.github/workflows/sentiment.yml) tests this path with the real model. [Model](https://huggingface.co/DhruvChotalia/Llama-3.2-3B-FinSight-Sentiment), [results and method](services/llm-engine/fine_tuning/README.md) |
 | AKS and Azure Container Apps | Manifests, Bicep files and a deploy workflow are written, **not deployed**. The deploy workflow fails without Azure credentials |
 
 ---
@@ -60,7 +60,7 @@
 └─────────────────────────────────────────────────────────────────────┘
 ```
 
-**Layer 4:** RAG engine, plus a [fine-tuned Llama 3.2 3B](services/llm-engine/fine_tuning/README.md) for news sentiment that isn't connected to the app yet.
+**Layer 4:** RAG engine, plus a [fine-tuned Llama 3.2 3B](services/llm-engine/fine_tuning/README.md) that labels news headlines.
 
 **Data flow (with Azure keys configured):**  
 Kafka topics → spaCy entity extraction → Neo4j graph writes → Azure AI Search indexing → Semantic Kernel agents query graph + retrieval → GPT-4o generates analysis → React dashboard
@@ -88,7 +88,7 @@ Kafka topics → spaCy entity extraction → Neo4j graph writes → Azure AI Sea
 | `alertmanager` | 9093 | AlertManager | Alert routing |
 | `kafka-ui` | 8090 | Kafka UI | Topic and consumer group viewer |
 | `kafka-exporter` | — | Kafka Exporter | Kafka metrics for Prometheus |
-| `redis` | 6379 | Redis | Runs, but no service uses it yet |
+| `redis` | 6379 | Redis | Saves repeated answers for a day and question vectors for a week |
 | `zookeeper` | 2181 | Zookeeper | Kafka coordination |
 
 ---

@@ -1,6 +1,7 @@
 import logging
 import os
 import httpx
+from . import cache
 from .models import AskRequest, SummarizeRequest, ContextChunk, Citation, LLMAnswer, RiskSummary
 from .prompts import (
     FINANCIAL_ANALYST_SYSTEM_PROMPT,
@@ -11,6 +12,7 @@ from .inference_client import chat_complete, model_name
 
 log = logging.getLogger(__name__)
 
+ANSWER_CACHE_SECONDS = 24 * 3600
 RETRIEVAL_URL = os.getenv("RETRIEVAL_SERVICE_URL", "http://retrieval:8003")
 
 
@@ -33,6 +35,23 @@ async def _retrieve_chunks(
 
     data = response.json()
     return [ContextChunk(**r) for r in data.get("results", [])]
+
+
+async def _complete(user_message: str, temperature: float) -> tuple[str, int | None, bool]:
+    """
+    The model's answer, its token count, and whether it was saved earlier. The prompt contains
+    the retrieved passages, so the same question gets a new answer once its documents change.
+    """
+    max_tokens = int(os.getenv("LLM_MAX_TOKENS", "1024"))
+    key = cache.make_key("answer", model_name(), FINANCIAL_ANALYST_SYSTEM_PROMPT, user_message, temperature, max_tokens)
+    if saved := await cache.get(key):
+        return saved["answer"], saved["tokens"], True
+    answer, tokens = await chat_complete(
+        system_prompt=FINANCIAL_ANALYST_SYSTEM_PROMPT, user_message=user_message,
+        temperature=temperature, max_tokens=max_tokens,
+    )
+    await cache.put(key, {"answer": answer, "tokens": tokens}, ANSWER_CACHE_SECONDS)
+    return answer, tokens, False
 
 
 def _build_citations(chunks: list[ContextChunk]) -> list[Citation]:
@@ -63,7 +82,7 @@ async def answer_question(req: AskRequest) -> LLMAnswer:
     Full RAG pipeline:
     1. Retrieve top-k chunks from Layer 3 (hybrid search)
     2. Build grounded prompt via Jinja2 template
-    3. Call the configured chat model on Azure AI Foundry
+    3. Call the configured chat model, or reuse its saved answer
     4. Return structured answer with citations
     """
     chunks = await _retrieve_chunks(req.query, req.top_k, req.ticker, req.source_type)
@@ -79,12 +98,7 @@ async def answer_question(req: AskRequest) -> LLMAnswer:
         )
 
     user_message = build_rag_prompt(req.query, chunks)
-    answer, tokens = await chat_complete(
-        system_prompt=FINANCIAL_ANALYST_SYSTEM_PROMPT,
-        user_message=user_message,
-        temperature=req.temperature,
-        max_tokens=int(os.getenv("LLM_MAX_TOKENS", "1024")),
-    )
+    answer, tokens, cached = await _complete(user_message, req.temperature)
 
     return LLMAnswer(
         query=req.query,
@@ -94,6 +108,7 @@ async def answer_question(req: AskRequest) -> LLMAnswer:
         model=model_name(),
         contextChunksUsed=len(chunks),
         tokensUsed=tokens,
+        cached=cached,
     )
 
 
@@ -122,12 +137,7 @@ async def summarize_company(req: SummarizeRequest) -> RiskSummary:
         )
 
     user_message = build_summary_prompt(req.ticker, req.focus, chunks)
-    answer, _ = await chat_complete(
-        system_prompt=FINANCIAL_ANALYST_SYSTEM_PROMPT,
-        user_message=user_message,
-        temperature=0.1,
-        max_tokens=int(os.getenv("LLM_MAX_TOKENS", "1024")),
-    )
+    answer, _, _ = await _complete(user_message, 0.1)
 
     return RiskSummary(
         ticker=req.ticker,

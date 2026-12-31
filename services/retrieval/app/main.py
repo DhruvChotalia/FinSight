@@ -2,6 +2,7 @@
 import os
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
+from . import cache
 from .search_client import ensure_index_exists, close_clients, search_provider
 from .instrumentation import export_zero_counts
 from .router import router
@@ -32,6 +33,7 @@ async def lifespan(app: FastAPI):
         log.warning("Search store not available at startup: %s", e)
     yield
     await close_clients()
+    await cache.close()
     log.info("Retrieval service shut down")
 
 

@@ -32,6 +32,12 @@ export interface NewsItem {
   url: string | null
 }
 
+export interface CompanyPrice {
+  close: number
+  changePercent: number
+  tradingDay: string
+}
+
 export interface CompanyConnection {
   ticker: string
   name: string
@@ -73,6 +79,7 @@ export interface LLMAnswer {
   model: string
   contextChunksUsed: number
   tokensUsed: number | null
+  cached?: boolean
 }
 
 export interface RiskAlert {
@@ -106,6 +113,9 @@ export const fetchRiskEvidence = (ticker: string) =>
 
 export const fetchNews = (ticker: string) =>
   api.get<NewsItem[]>(`/graph/company/${ticker}/news`).then(r => r.data)
+
+export const fetchPrice = (ticker: string) =>
+  api.get<CompanyPrice | null>(`/graph/company/${ticker}/price`).then(r => r.data)
 
 export const fetchConnections = (ticker: string) =>
   api.get<{ ticker: string; connections: CompanyConnection[] }>(

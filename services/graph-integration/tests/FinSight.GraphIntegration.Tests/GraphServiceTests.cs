@@ -10,7 +10,7 @@ public class GraphServiceTests
 {
     private static GraphService Create(string value) => new(
         new ConfigurationBuilder().AddInMemoryCollection(
-            new[] { "TenantId", "ClientId", "ClientSecret", "TeamsTeamId", "TeamsChannelId" }
+            new[] { "TenantId", "ClientId", "ClientSecret" }
                 .Select(k => KeyValuePair.Create($"MicrosoftGraph:{k}", (string?)value))).Build(),
         NullLogger<GraphService>.Instance);
 

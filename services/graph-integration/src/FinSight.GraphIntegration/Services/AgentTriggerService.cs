@@ -1,10 +1,8 @@
 using System.Net.Http.Json;
 using System.Text.Json;
-using FinSight.GraphIntegration.Data;
 using FinSight.GraphIntegration.Hubs;
 using FinSight.GraphIntegration.Models;
 using Microsoft.AspNetCore.SignalR;
-using Microsoft.EntityFrameworkCore;
 
 namespace FinSight.GraphIntegration.Services;
 
@@ -13,7 +11,7 @@ namespace FinSight.GraphIntegration.Services;
 /// 1. Polls the knowledge graph every N minutes for high-risk companies, and
 ///    alerts only when a company's risk changed since its last alert
 /// 2. Saves alerts to PostgreSQL via EF Core
-/// 3. Posts Teams notifications for critical alerts (score >= 7.0)
+/// 3. Posts high-risk alerts (score >= 7.0) to Teams, retrying ones that failed
 /// 4. Pushes real-time events to the React dashboard via SignalR
 /// 5. Publishes to Azure Service Bus for async downstream processing
 /// </summary>
@@ -56,7 +54,6 @@ public class AgentTriggerService(
     {
         log.LogInformation("Starting risk scan for {Count} tickers", WatchedTickers.Length);
         using var scope = scopeFactory.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<FinSightDbContext>();
         AlertService alertService;
         try
         {
@@ -67,21 +64,24 @@ public class AgentTriggerService(
             log.LogWarning("AlertService unavailable (missing config?): {Msg}", ex.Message);
             return;
         }
-        GraphService? graphService = null;
-        try { graphService = scope.ServiceProvider.GetRequiredService<GraphService>(); }
-        catch (Exception ex) { log.LogWarning("GraphService unavailable (missing config?): {Msg}", ex.Message); }
-
         foreach (var ticker in WatchedTickers)
         {
             if (ct.IsCancellationRequested) break;
-            await ProcessTickerAsync(ticker, db, graphService, alertService, ct);
+            try
+            {
+                await ProcessTickerAsync(ticker, alertService, ct);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                log.LogError(ex, "Risk scan failed for {Ticker}; continuing with the others", ticker);
+            }
         }
+
+        await alertService.SendPendingTeamsAlertsAsync(scope.ServiceProvider.GetRequiredService<TeamsNotifier>(), ct);
     }
 
     private async Task ProcessTickerAsync(
         string ticker,
-        FinSightDbContext db,
-        GraphService? graphService,
         AlertService alertService,
         CancellationToken ct)
     {
@@ -122,21 +122,12 @@ public class AgentTriggerService(
         if (await alertService.IsRepeatAsync(alert, ct)) return;
 
         // Persist to PostgreSQL
-        db.RiskAlerts.Add(alert);
-        await db.SaveChangesAsync(ct);
+        await alertService.SaveAlertAsync(alert, ct);
         AlertMetrics.Generated.Add(1);
 
         // Push real-time to React dashboard via SignalR
         await hubContext.Clients.All.SendAsync("RiskAlertReceived", alert, ct);
         log.LogInformation("SignalR push: RiskAlertReceived for {Ticker} score={Score}", ticker, riskScore);
-
-        // Post to Teams for critical alerts, when Microsoft Graph is configured
-        if (riskScore >= 7.0 && graphService is { IsConfigured: true })
-        {
-            await graphService.PostTeamsAlertAsync(alert, ct);
-            alert.TeamsNotified = true;
-            await db.SaveChangesAsync(ct);
-        }
 
         // Publish to Azure Service Bus for async agent deep-dive
         await alertService.PublishToServiceBusAsync(alert, ct);

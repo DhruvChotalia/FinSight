@@ -84,7 +84,7 @@ async def process_document(event: FinancialEvent, background_tasks: BackgroundTa
     entities = extract_entities(event.rawContent)
     if event.source == "sec-filing" and event.ticker:
         entities = keep_filing_entities(entities, event.ticker)
-    elif event.source == "news":
+    elif event.source in ("news", "market-data"):
         entities = keep_news_entities(entities)
     relations = extract_relations(entities, event.ticker)
 
@@ -97,6 +97,7 @@ async def process_document(event: FinancialEvent, background_tasks: BackgroundTa
         rawContent=event.rawContent,
         entities=entities,
         relations=relations,
+        price=event.price,
     )
 
     log.info(

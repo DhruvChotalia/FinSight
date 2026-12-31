@@ -67,6 +67,7 @@ function AssistantMessage({ msg }: { msg: Message }) {
               <span>·</span>
               <span>{msg.answer.model?.split('-').slice(-2).join('-')}</span>
               {msg.answer.tokensUsed && <><span>·</span><span>{msg.answer.tokensUsed} tokens</span></>}
+              {msg.answer.cached && <><span>·</span><span>saved answer</span></>}
             </div>
           )}
         </div>

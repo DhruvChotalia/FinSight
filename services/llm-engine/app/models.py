@@ -52,6 +52,7 @@ class LLMAnswer(BaseModel):
     model: str
     contextChunksUsed: int
     tokensUsed: Optional[int]
+    cached: bool = False            # a saved answer: the model wasn't called again
 
 
 class RiskSummary(BaseModel):

@@ -48,6 +48,13 @@ test.describe('Company Detail Page', () => {
     await expect(page.getByText('No label', { exact: true })).toBeVisible()
   })
 
+  test('shows the latest closing price and its date', async ({ page }) => {
+    await page.goto('/company/AAPL')
+    await expect(page.getByText('$308.22')).toBeVisible()
+    await expect(page.getByText('▼ 0.95%')).toBeVisible()
+    await expect(page.getByText('Close on 2026-12-30')).toBeVisible()
+  })
+
   test('radar chart SVG renders', async ({ page }) => {
     await page.goto('/company/AAPL')
     // Recharts renders SVG

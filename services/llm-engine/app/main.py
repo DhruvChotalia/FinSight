@@ -2,6 +2,7 @@ import logging
 import os
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
+from . import cache
 from .inference_client import close_client, model_name
 from .instrumentation import export_zero_counts
 from .router import router
@@ -27,6 +28,7 @@ async def lifespan(app: FastAPI):
     log.info("LLM engine starting — model: %s", model_name())
     yield
     await close_client()
+    await cache.close()
     log.info("LLM engine shut down")
 
 

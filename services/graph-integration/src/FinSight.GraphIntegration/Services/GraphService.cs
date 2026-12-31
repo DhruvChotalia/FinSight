@@ -1,5 +1,4 @@
 using Microsoft.Graph;
-using Microsoft.Graph.Models;
 using Azure.Identity;
 using FinSight.GraphIntegration.Models;
 
@@ -8,7 +7,8 @@ namespace FinSight.GraphIntegration.Services;
 /// <summary>
 /// Wraps the Microsoft Graph SDK 5.x.
 /// Uses ClientSecretCredential (service principal / client credentials flow)
-/// to access Teams channels, Calendar, and OneDrive on behalf of the app.
+/// to read calendars and store reports in SharePoint on behalf of the app.
+/// Teams alerts go through TeamsNotifier: Graph doesn't let an app post channel messages.
 /// </summary>
 public class GraphService
 {
@@ -16,10 +16,8 @@ public class GraphService
 
     private readonly GraphServiceClient _graphClient;
     private readonly ILogger<GraphService> _log;
-    private readonly string _teamsTeamId;
-    private readonly string _teamsChannelId;
 
-    /// <summary>False until Microsoft 365 credentials are supplied; callers skip Teams posts.</summary>
+    /// <summary>False until Microsoft 365 credentials are supplied; callers skip the calendar.</summary>
     public bool IsConfigured { get; }
 
     public GraphService(IConfiguration config, ILogger<GraphService> log)
@@ -29,14 +27,10 @@ public class GraphService
         string Setting(string key) =>
             config[$"MicrosoftGraph:{key}"] is { Length: > 0 } value ? value : NotConfigured;
 
-        _teamsTeamId = Setting("TeamsTeamId");
-        _teamsChannelId = Setting("TeamsChannelId");
-
         var tenantId = Setting("TenantId");
         var clientId = Setting("ClientId");
         var clientSecret = Setting("ClientSecret");
-        IsConfigured = !new[] { tenantId, clientId, clientSecret, _teamsTeamId, _teamsChannelId }
-            .Contains(NotConfigured);
+        IsConfigured = !new[] { tenantId, clientId, clientSecret }.Contains(NotConfigured);
 
         var credential = new ClientSecretCredential(
             tenantId:     tenantId,
@@ -49,59 +43,11 @@ public class GraphService
         ]);
     }
 
-    // ── Teams ─────────────────────────────────────────────────────────────────
-
-    /// <summary>Post a risk alert to the configured Teams channel as an adaptive card message.</summary>
-    public async Task PostTeamsAlertAsync(RiskAlert alert, CancellationToken ct = default)
-    {
-        var body = new ChatMessage
-        {
-            Subject = $"[FinSight Alert] {alert.AlertType}: {alert.Ticker}",
-            Body = new ItemBody
-            {
-                ContentType = BodyType.Html,
-                Content = BuildTeamsAlertHtml(alert),
-            },
-            Importance = alert.RiskScore >= 7.0 ? ChatMessageImportance.Urgent : ChatMessageImportance.Normal,
-        };
-
-        await _graphClient.Teams[_teamsTeamId]
-            .Channels[_teamsChannelId]
-            .Messages
-            .PostAsync(body, cancellationToken: ct);
-
-        AlertMetrics.TeamsSent.Add(1);
-        _log.LogInformation("Teams alert posted: {Ticker} | {AlertType} | score={Score}",
-            alert.Ticker, alert.AlertType, alert.RiskScore);
-    }
-
-    /// <summary>Post an agent analysis result summary to Teams.</summary>
-    public async Task PostAnalysisResultAsync(AgentAnalysisResult result, CancellationToken ct = default)
-    {
-        var body = new ChatMessage
-        {
-            Subject = $"[FinSight Analysis] {result.Ticker ?? "Market"} — {result.AgentUsed}",
-            Body = new ItemBody
-            {
-                ContentType = BodyType.Html,
-                Content = $"<b>Query:</b> {result.Query}<br><br>"
-                        + $"<b>Answer:</b> {result.Answer}<br><br>"
-                        + $"<i>Tools used: {string.Join(", ", result.ToolsInvoked)} | "
-                        + $"Chunks: {result.ContextChunksUsed}</i>",
-            },
-        };
-
-        await _graphClient.Teams[_teamsTeamId]
-            .Channels[_teamsChannelId]
-            .Messages
-            .PostAsync(body, cancellationToken: ct);
-    }
-
     // ── Calendar ──────────────────────────────────────────────────────────────
 
     /// <summary>
     /// Look up upcoming earnings-related events from the user's Microsoft 365 calendar.
-    /// Uses the app's delegated permissions to read calendar events containing
+    /// Needs the Calendars.ReadBasic application permission. Returns events containing
     /// ticker symbols or "earnings" in the subject.
     /// </summary>
     public async Task<List<EarningsEvent>> GetUpcomingEarningsEventsAsync(
@@ -163,17 +109,6 @@ public class GraphService
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
-
-    private static string BuildTeamsAlertHtml(RiskAlert alert)
-    {
-        var factors = alert.RiskFactors.Count > 0
-            ? $"<br><b>Risk Factors:</b> {string.Join(", ", alert.RiskFactors)}"
-            : "";
-        return $"<b>Company:</b> {alert.CompanyName} ({alert.Ticker})<br>"
-             + $"<b>Risk Score:</b> {alert.RiskScore:F1}/10<br>"
-             + $"<b>Summary:</b> {alert.Summary}"
-             + factors;
-    }
 
     private static string ExtractTickerFromSubject(string subject)
     {

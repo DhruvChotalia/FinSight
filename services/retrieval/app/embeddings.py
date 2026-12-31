@@ -5,12 +5,15 @@ import os
 
 from openai import AsyncAzureOpenAI, AsyncOpenAI, RateLimitError
 
+from . import cache
+
 log = logging.getLogger(__name__)
 
 GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
 DIMENSIONS = 1536  # must match the vector field in the search index
 BATCH_SIZE = {"azure": 512, "gemini": 20}   # small batches stay under Gemini's free per-minute limit
 RATE_LIMIT_RETRIES = 6
+QUERY_CACHE_SECONDS = 7 * 24 * 3600   # the same model gives the same text the same vector
 RATE_LIMIT_WAIT_SECONDS = 20
 
 _client: AsyncAzureOpenAI | AsyncOpenAI | None = None
@@ -81,5 +84,10 @@ async def embed_texts(texts: list[str]) -> list[list[float]]:
 
 
 async def embed_query(query: str) -> list[float]:
-    """Embed a single search query."""
-    return (await embed_texts([query]))[0]
+    """Embed a single search query, or reuse its saved vector: the free tier limits calls per day."""
+    key = cache.make_key("query-vector", provider(), _model(), DIMENSIONS, query)
+    if saved := await cache.get(key):
+        return saved
+    vector = (await embed_texts([query]))[0]
+    await cache.put(key, vector, QUERY_CACHE_SECONDS)
+    return vector

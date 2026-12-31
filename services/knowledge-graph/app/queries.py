@@ -1,6 +1,6 @@
 import logging
 from neo4j import AsyncDriver
-from .models import NewsItem, RiskEvidence, RiskProfile, CompanyConnection, GraphStats, ShortestPath, CommunityClusters
+from .models import CompanyPrice, NewsItem, RiskEvidence, RiskProfile, CompanyConnection, GraphStats, ShortestPath, CommunityClusters
 
 from .instrumentation import set_risk_score, timed_query
 
@@ -89,6 +89,23 @@ async def get_company_news(driver: AsyncDriver, ticker: str, limit: int = 10) ->
             ticker=ticker, limit=limit,
         )
         return [NewsItem(**row) for row in await result.data()]
+
+
+@timed_query("company_price")
+async def get_company_price(driver: AsyncDriver, ticker: str) -> CompanyPrice | None:
+    """The company's latest closing price, or None if the market data feed hasn't run."""
+    async with driver.session() as session:
+        result = await session.run(
+            """
+            MATCH (c:Company {ticker: $ticker})<-[:PUBLISHED_BY]-(d:Document {sourceType: 'market-data'})
+            WHERE d.close IS NOT NULL
+            RETURN d.close AS close, d.changePercent AS changePercent, d.publishedAt AS tradingDay
+            ORDER BY tradingDay DESC LIMIT 1
+            """,
+            ticker=ticker,
+        )
+        rows = await result.data()
+        return CompanyPrice(**rows[0]) if rows else None
 
 
 @timed_query("company_connections")

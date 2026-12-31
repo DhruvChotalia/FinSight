@@ -2,7 +2,7 @@ import { useParams, Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, Building2, AlertTriangle, Users, Scale, Quote, Newspaper } from 'lucide-react'
 import { RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis, ResponsiveContainer, Tooltip } from 'recharts'
-import { fetchRiskProfile, fetchRiskEvidence, fetchConnections, fetchNews } from '@/lib/api'
+import { fetchRiskProfile, fetchRiskEvidence, fetchConnections, fetchNews, fetchPrice } from '@/lib/api'
 import { RiskScoreGauge } from '@/components/ui/RiskScoreGauge'
 
 const SENTIMENT_COLOR = { Bullish: 'text-risk-low', Bearish: 'text-risk-high', Neutral: 'text-text-muted' }
@@ -31,6 +31,12 @@ export default function CompanyDetail() {
   const { data: news } = useQuery({
     queryKey: ['news', sym],
     queryFn: () => fetchNews(sym),
+    enabled: !!profile,
+  })
+
+  const { data: price } = useQuery({
+    queryKey: ['price', sym],
+    queryFn: () => fetchPrice(sym),
     enabled: !!profile,
   })
 
@@ -74,6 +80,17 @@ export default function CompanyDetail() {
           </div>
           <p className="text-xs text-text-muted">{profile.documentCount} documents indexed</p>
         </div>
+        {price && (
+          <div className="ml-auto text-right">
+            <p className="font-mono text-lg text-text-primary">
+              ${price.close.toFixed(2)}{' '}
+              <span className={`text-xs ${price.changePercent < 0 ? 'text-risk-high' : 'text-risk-low'}`}>
+                {price.changePercent < 0 ? '▼' : '▲'} {Math.abs(price.changePercent).toFixed(2)}%
+              </span>
+            </p>
+            <p className="text-2xs text-text-muted">Close on {price.tradingDay}</p>
+          </div>
+        )}
       </div>
 
       {/* Top metrics */}

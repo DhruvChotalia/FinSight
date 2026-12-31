@@ -27,6 +27,9 @@ builder.Services.AddDbContext<FinSightDbContext>(options => options.UseNpgsql(po
 builder.Services.AddSingleton<GraphService>();
 builder.Services.AddScoped<AlertService>();
 
+// Teams alerts. .NET 8 logs full request addresses, and this one contains a secret.
+builder.Services.AddHttpClient<TeamsNotifier>(http => http.Timeout = TimeSpan.FromSeconds(15)).RemoveAllLoggers();
+
 // HTTP client factory for downstream service calls
 builder.Services.AddHttpClient();
 

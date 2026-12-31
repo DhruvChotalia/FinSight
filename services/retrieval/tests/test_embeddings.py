@@ -57,3 +57,20 @@ async def test_wrong_vector_size_is_an_error(monkeypatch):
     use_fake_api(monkeypatch, dims=3072)
     with pytest.raises(RuntimeError, match="1536"):
         await em.embed_texts(["a"])
+
+
+@pytest.mark.asyncio
+async def test_a_repeated_question_is_embedded_once(monkeypatch):
+    class FakeRedis(dict):
+        async def get(self, key):
+            return dict.get(self, key)
+
+        async def set(self, key, value, ex):
+            self[key] = value
+
+    calls = use_fake_api(monkeypatch)
+    monkeypatch.setattr(em.cache, "_client", FakeRedis())
+    first, again = await em.embed_query("credit risk"), await em.embed_query("credit risk")
+    assert first == again and len(calls) == 1
+    await em.embed_query("tax risk")
+    assert len(calls) == 2

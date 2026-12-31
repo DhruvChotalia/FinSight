@@ -70,13 +70,15 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
 
-  # ─── Redis (agent session cache) ─────────────────────────────────────────
+  # ─── Redis (saved answers and query vectors) ─────────────────────────────────────────
   redis:
     image: redis:7-alpine
     container_name: finsight-redis
     restart: unless-stopped
+    # A cache only: at most 64 MB, dropping the least used entries, nothing written to disk
+    command: ["redis-server", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru", "--save", ""]
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
 
   # ─── Knowledge Graph Service (Layer 2) ───────────────────────────────────
   knowledge-graph:
@@ -227,6 +229,22 @@ services:
     container_name: finsight-news-producer
     profiles: ["news"]
     command: ["python", "news_producer.py"]
+    env_file:
+      - ./services/ingestion/producers/.env.example
+      - path: ./services/ingestion/producers/.env
+        required: false
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+    depends_on:
+      - kafka
+    restart: on-failure:3
+
+  market-producer:
+    build:
+      context: ./services/ingestion/producers
+    container_name: finsight-market-producer
+    profiles: ["market"]
+    command: ["python", "market_producer.py"]
     env_file:
       - ./services/ingestion/producers/.env.example
       - path: ./services/ingestion/producers/.env

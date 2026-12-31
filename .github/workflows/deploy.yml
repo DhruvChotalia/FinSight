@@ -173,8 +173,7 @@ jobs:
             --from-literal=MICROSOFTGRAPH__TENANTID=${{ secrets.GRAPH_TENANT_ID }} \
             --from-literal=MICROSOFTGRAPH__CLIENTID=${{ secrets.GRAPH_CLIENT_ID }} \
             --from-literal=MICROSOFTGRAPH__CLIENTSECRET=${{ secrets.GRAPH_CLIENT_SECRET }} \
-            --from-literal=MICROSOFTGRAPH__TEAMSTEAMID=${{ secrets.TEAMS_TEAM_ID }} \
-            --from-literal=MICROSOFTGRAPH__TEAMSCHANNELID=${{ secrets.TEAMS_CHANNEL_ID }} \
+            --from-literal=TEAMS__WORKFLOWURL='${{ secrets.TEAMS_WORKFLOW_URL }}' \
             --from-literal=AZURESERVICEBUS__CONNECTIONSTRING=${{ secrets.SERVICE_BUS_CONNECTION_STRING }} \
             --from-literal=NEWS_API_KEY=${{ secrets.NEWS_API_KEY }} \
             --from-literal=EDGAR_USER_AGENT=${{ secrets.EDGAR_USER_AGENT }} \

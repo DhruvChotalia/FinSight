@@ -10,7 +10,7 @@ namespace FinSight.GraphIntegration.Controllers;
 [Route("api/[controller]")]
 public class AlertsController(
     AlertService alertService,
-    GraphService graphService,
+    TeamsNotifier teams,
     IHubContext<FinSightHub> hubContext,
     ILogger<AlertsController> log) : ControllerBase
 {
@@ -38,6 +38,8 @@ public class AlertsController(
     [HttpPost]
     public async Task<IActionResult> CreateAlert([FromBody] RiskAlert alert)
     {
+        await alertService.SaveAlertAsync(alert);
+
         // Push to all connected React dashboard clients
         await hubContext.Clients.All.SendAsync("RiskAlertReceived", alert);
 
@@ -48,12 +50,8 @@ public class AlertsController(
 
         AlertMetrics.Generated.Add(1);
 
-        // Post to Teams if critical
-        if (alert.RiskScore >= 7.0 && graphService.IsConfigured)
-        {
-            await graphService.PostTeamsAlertAsync(alert);
-            alert.TeamsNotified = true;
-        }
+        // Includes this alert if its score is high enough
+        await alertService.SendPendingTeamsAlertsAsync(teams);
 
         // Publish to Service Bus for async agent deep-dive
         await alertService.PublishToServiceBusAsync(alert);
@@ -72,10 +70,7 @@ public class AlertsController(
 
         await hubContext.Clients.All.SendAsync("AgentAnalysisComplete", saved);
 
-        if (result.Ticker is not null && graphService.IsConfigured)
-        {
-            await graphService.PostAnalysisResultAsync(result);
-        }
+        if (result.Ticker is not null) await teams.PostAnalysisAsync(result);
 
         return CreatedAtAction(nameof(GetAlerts), new { }, saved);
     }

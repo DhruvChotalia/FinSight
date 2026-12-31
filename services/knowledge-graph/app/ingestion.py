@@ -64,6 +64,7 @@ async def ingest_document(driver: AsyncDriver, doc: ProcessedDocument) -> dict:
                 d.rawContent = $rawContent,
                 d.entityCount = $entityCount,
                 d.sentiment = coalesce($sentiment, d.sentiment)   // keep the label if the model is down on a re-send
+            SET d += $price
             WITH d OPTIONAL MATCH (d)-[old:MENTIONS_RISK]->()   // a re-sent document replaces its risks
             DELETE old
             """,
@@ -74,6 +75,7 @@ async def ingest_document(driver: AsyncDriver, doc: ProcessedDocument) -> dict:
             rawContent=doc.rawContent[:2000],  # truncate for graph storage
             entityCount=doc.entityCount,
             sentiment=doc.sentiment,
+            price=doc.price.model_dump() if doc.price else {},
         )
 
         # 2. Upsert all entity nodes and link to document
