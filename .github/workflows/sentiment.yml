@@ -12,6 +12,8 @@ on:
       - "services/ingestion/**"
       - "tests/sentiment/**"
       - "docker-compose.yml"
+      - "infra/container-apps/sentiment-model.bicep"
+      - "scripts/check_sentiment_model.py"
       - ".github/workflows/sentiment.yml"
   workflow_dispatch:
 
@@ -62,3 +64,38 @@ jobs:
         run: |
           docker compose ps -a
           for s in $SERVICES; do echo "=== $s"; docker logs --tail 40 "finsight-$s" || true; done
+
+  azure-container:
+    name: The container Azure would run
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      # Same image, start command, CPU and memory as in the Bicep file
+      - name: Start the container from the Bicep file
+        run: |
+          az bicep build --file infra/container-apps/sentiment-model.bicep --outfile model.json
+          IMAGE=$(jq -r '[.resources[]][0].properties.template.containers[0].image' model.json)
+          KEY=$(openssl rand -hex 32)
+          echo "::add-mask::$KEY"
+          echo "SENTIMENT_MODEL_KEY=$KEY" >> "$GITHUB_ENV"
+          docker run -d --name model --cpus 2 --memory 4g -p 8080:8080 -e LLAMA_API_KEY="$KEY" \
+            --entrypoint sh "$IMAGE" -c "$(jq -r .variables.start model.json)"
+
+      - name: Check the model
+        env:
+          SENTIMENT_MODEL_URL: http://localhost:8080
+        run: |
+          pip install -q httpx
+          python scripts/check_sentiment_model.py
+
+      - name: Show memory use and logs
+        if: always()
+        run: |
+          docker stats --no-stream --format '{{.Name}} {{.MemUsage}}'
+          docker logs --tail 40 model

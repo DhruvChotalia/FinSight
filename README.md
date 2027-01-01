@@ -225,6 +225,7 @@ Expected health response:
 | `SEARCH_PROVIDER` | retrieval | `neo4j` or `azure` |
 | `REDIS_URL` | llm-engine, retrieval | Where repeated answers and question vectors are saved |
 | `SENTIMENT_MODEL_URL` | llm-engine | Address of the fine-tuned Llama model |
+| `SENTIMENT_MODEL_KEY` | llm-engine | Key for that model, only if it is hosted elsewhere |
 | `NEWS_API_KEY`, `ALPHA_VANTAGE_KEY`, `EDGAR_USER_AGENT` | ingestion/producers | News, prices and SEC filings |
 | `TEAMS__WORKFLOWURL` | graph-integration | Teams workflow link that receives alerts |
 | `NEO4J_URI`, `NEO4J_PASSWORD` | knowledge-graph, retrieval | Neo4j connection |

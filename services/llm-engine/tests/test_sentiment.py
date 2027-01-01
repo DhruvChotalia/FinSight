@@ -24,6 +24,15 @@ def test_returns_the_label_and_the_model(monkeypatch):
     assert resp.json() == {"label": "Bullish", "model": "Llama-3.2-3B-FinSight-Sentiment"}
 
 
+@pytest.mark.parametrize("key, header", [("secret", "Bearer secret"), ("", None)])
+def test_sends_a_key_only_when_one_is_set(monkeypatch, key, header):
+    seen = []
+    monkeypatch.setenv("SENTIMENT_MODEL_KEY", key)
+    model_server(monkeypatch, lambda request: seen.append(request) or httpx.Response(200, json={"content": "Bullish"}))
+    assert client.post("/sentiment", json={"text": "Apple beats estimates"}).status_code == 200
+    assert seen[0].headers.get("Authorization") == header
+
+
 def test_says_so_when_the_model_is_not_configured(monkeypatch):
     monkeypatch.delenv("SENTIMENT_MODEL_URL", raising=False)
     assert client.post("/sentiment", json={"text": "Apple beats estimates"}).status_code == 503
