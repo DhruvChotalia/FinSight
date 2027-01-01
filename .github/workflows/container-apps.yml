@@ -77,6 +77,12 @@ jobs:
           echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           owner=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
           for svc in $SERVICES; do
-            docker tag "finsight-$svc" "ghcr.io/$owner/finsight-$svc:${{ github.sha }}"
-            docker push -q "ghcr.io/$owner/finsight-$svc:${{ github.sha }}"
+            image="ghcr.io/$owner/finsight-$svc:${{ github.sha }}"
+            docker tag "finsight-$svc" "$image"
+            # GitHub can refuse part of the first push to a new package, so try again
+            for attempt in 1 2 3 4 5; do
+              docker push -q "$image" && break
+              [ "$attempt" -lt 5 ] || exit 1
+              sleep 15
+            done
           done
