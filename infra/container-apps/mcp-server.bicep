@@ -23,6 +23,15 @@ var small = {
   cpu: json('0.25')
   memory: '0.5Gi'
 }
+// Calls wait until every container answers, so a cold start cannot fail half-ready
+func readyOn(port int) object[] => [
+  {
+    type: 'Readiness'
+    httpGet: { path: '/health', port: port }
+    periodSeconds: 3
+    failureThreshold: 40
+  }
+]
 var neo4j = [
   { name: 'NEO4J_URI', value: neo4jUri }
   { name: 'NEO4J_USER', value: neo4jUser }
@@ -55,6 +64,7 @@ resource mcpServer 'Microsoft.App/containerApps@2024-03-01' = {
           image: '${imagePrefix}/finsight-agent-orchestrator:${imageTag}'
           command: ['python', 'mcp_runner.py']
           resources: small
+          probes: readyOn(8005)
           env: [
             { name: 'MCP_TRANSPORT', value: 'http' }
             { name: 'MCP_API_KEY', secretRef: 'mcp-api-key' }
@@ -67,12 +77,14 @@ resource mcpServer 'Microsoft.App/containerApps@2024-03-01' = {
           name: 'knowledge-graph'
           image: '${imagePrefix}/finsight-knowledge-graph:${imageTag}'
           resources: small
+          probes: readyOn(8002)
           env: neo4j
         }
         {
           name: 'retrieval'
           image: '${imagePrefix}/finsight-retrieval:${imageTag}'
           resources: small
+          probes: readyOn(8003)
           env: concat(neo4j, [
             gemini
             { name: 'SEARCH_PROVIDER', value: 'neo4j' }
@@ -83,6 +95,7 @@ resource mcpServer 'Microsoft.App/containerApps@2024-03-01' = {
           name: 'llm-engine'
           image: '${imagePrefix}/finsight-llm-engine:${imageTag}'
           resources: small
+          probes: readyOn(8004)
           env: [
             gemini
             { name: 'LLM_PROVIDER', value: 'gemini' }

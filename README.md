@@ -16,7 +16,8 @@
 | Llama 3.2 fine-tuning | **Done.** Llama 3.2 3B fine-tuned with QLoRA for financial news sentiment: macro-F1 0.894 on 2,333 held-out posts, against 0.544 before training and 0.744 for TF-IDF. Shrunk to 2 GB for CPUs (macro-F1 0.892), it labels news headlines; a [GitHub workflow](.github/workflows/sentiment.yml) tests this path with the real model. [Model](https://huggingface.co/DhruvChotalia/Llama-3.2-3B-FinSight-Sentiment), [results and method](services/llm-engine/fine_tuning/README.md) |
 | Graph algorithms | **Runs locally** with Neo4j Graph Data Science: Louvain community detection groups companies by the risks they share (shown on the dashboard), and shortest path traces how two companies connect |
 | Kubernetes | **Tested on GitHub.** When a service or manifest changes, a [workflow](.github/workflows/kubernetes.yml) deploys nine services to a temporary kind cluster and tests them there, including under load |
-| AKS and Azure Container Apps | Manifests, Bicep files and a deploy workflow are written, **not deployed**. The deploy workflow fails without Azure credentials |
+| Azure Container Apps | **Deployed and tested** on January 1, 2027: the MCP server with the three services its tools need, reading from a free Neo4j Aura database. Calls need a key and the app shuts down when idle. It isn't kept online between demos; [one script](infra/container-apps/deploy.sh) recreates it, and a [workflow](.github/workflows/container-apps.yml) tests the same containers together |
+| AKS | Manifests and a deploy workflow are written, **not deployed**. The workflow fails without Azure credentials |
 
 ---
 
@@ -30,6 +31,9 @@
 
 ### Knowledge graph (Neo4j)
 ![Neo4j graph of the demo dataset, 71 nodes and 89 relationships](docs/screenshots/neo4j-graph.png)
+
+### MCP server on Azure Container Apps
+![Azure portal showing the FinSight MCP server running in Canada Central, with the subscription ID and address covered](docs/screenshots/azure-container-app.png)
 
 ### Monitoring (Grafana)
 ![Grafana dashboard with service status, latency, request rates and illustrative risk scores](docs/screenshots/grafana-dashboard.png)
@@ -58,7 +62,7 @@
 │  Layer 4  │  Gemini, Claude or Azure    │  RAG answers with sources │
 │  Layer 5  │  Semantic Kernel + MCP      │  Multi-agent orchestration│
 │  Layer 6  │  C#/.NET + Microsoft Graph  │  Enterprise connectors    │
-│  Layer 7  │  Kubernetes                 │  Tested on kind, not AKS  │
+│  Layer 7  │  Kubernetes + Container Apps│  kind tests, Azure demo   │
 │  Layer 8  │  React + FastAPI Gateway    │  Bloomberg-style dashboard│
 │  Layer 9  │  OTel + Prometheus + Grafana│  Full observability stack │
 │  Layer 10 │  Testcontainers + k6 + PW   │  Integration & load tests │
@@ -240,7 +244,7 @@ Each `.env.example` lists every setting, including the optional Azure ones.
 | LLM inference | Gemini by default, Claude or Azure optional; Llama 3.2 3B fine-tuned with QLoRA |
 | Agent framework | Semantic Kernel 1.9, MCP tool protocol |
 | Enterprise integration | C# / ASP.NET Core 8, Microsoft Graph SDK 5.56, EF Core 8, SignalR |
-| Container orchestration | Docker Compose; Kubernetes, tested on kind; AKS and Container Apps files, not deployed |
+| Container orchestration | Docker Compose; Kubernetes, tested on kind; Azure Container Apps for the MCP server |
 | Observability | OpenTelemetry, Prometheus, Grafana, Jaeger, AlertManager |
 | Testing | Testcontainers (integration), k6 (load), Playwright (E2E), xUnit |
 | Frontend | React 18, TypeScript, Vite, TailwindCSS, Recharts, React Query |
@@ -265,7 +269,7 @@ FinSight/
 ├── frontend/                  # Layer 8 — React dashboard
 ├── k8s/                       # Layer 7 — Kubernetes manifests (tested on kind)
 ├── infra/
-│   ├── container-apps/        # Layer 7 — Container Apps Bicep (not deployed)
+│   ├── container-apps/        # Layer 7 — Container Apps Bicep and setup script
 │   └── monitoring/            # Prometheus, Alertmanager, Grafana dashboards
 ├── tests/                     # Layer 10 — k6, Playwright, integration
 ├── scripts/
