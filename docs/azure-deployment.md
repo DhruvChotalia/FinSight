@@ -9,6 +9,20 @@ On January 1, 2027 the FinSight MCP server ran on Azure Container Apps (Canada C
 - Recreate it: [deploy.sh](../infra/container-apps/deploy.sh)
 - Cold start: after 10 idle minutes, the first answer took 25.3 seconds and every tool then worked on its first call
 
+## What was created
+
+The resource group held only the environment and the app:
+
+![Resource group with the Container Apps environment and the app, both in Canada Central](screenshots/azure-resources.png)
+
+Both Bicep files deployed successfully:
+
+![Deployment history showing mcp-server and containerapp-env as Succeeded on January 1, 2027](screenshots/azure-deployments.png)
+
+The app runs four containers that share one address:
+
+![Container list: mcp-server, knowledge-graph, retrieval and llm-engine](screenshots/azure-containers.png)
+
 ## Recorded session
 
 Output of an MCP client calling the live server. The app name is hidden and long answers are cut at 900 characters. The AI answers are unedited.
