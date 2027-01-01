@@ -1,0 +1,82 @@
+name: Container Apps — Test & Publish Images
+
+# Tests the hosted MCP server for free: the same four containers as
+# infra/container-apps/mcp-server.bicep, sharing localhost, plus a temporary Neo4j.
+# Images are published to GitHub's registry only when the workflow is started by hand.
+on:
+  push:
+    branches: [main]
+    paths: ["infra/container-apps/**", "services/agent-orchestrator/**", "scripts/check_mcp.py", ".github/workflows/container-apps.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  SERVICES: agent-orchestrator knowledge-graph retrieval llm-engine
+
+jobs:
+  test-and-publish:
+    name: Run the four containers together
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the Bicep files
+        run: |
+          for file in infra/container-apps/*.bicep; do az bicep build --file "$file" --stdout > /dev/null; done
+
+      - name: Build the images
+        run: |
+          pids=()
+          for svc in $SERVICES; do docker build -q -t "finsight-$svc" "services/$svc" & pids+=($!); done
+          for pid in "${pids[@]}"; do wait "$pid"; done   # fails the step if any build failed
+
+      - name: Start them on one shared localhost
+        run: |
+          password=$(openssl rand -hex 16); key=$(openssl rand -hex 24)
+          echo "::add-mask::$password"; echo "::add-mask::$key"
+          echo "NEO4J_PASSWORD=$password" >> "$GITHUB_ENV"; echo "MCP_API_KEY=$key" >> "$GITHUB_ENV"
+          docker run -d --name neo4j -p 7687:7687 -e NEO4J_AUTH="neo4j/$password" neo4j:5.18.0
+          timeout 120 bash -c 'until docker exec neo4j cypher-shell -u neo4j -p "$0" "RETURN 1" > /dev/null 2>&1; do sleep 3; done' "$password"
+          start() { docker run -d --name "$1" --network container:neo4j --memory 512m --cpus 0.25 "${@:3}" "finsight-$1" $2; }
+          neo4j_login=(-e NEO4J_URI=bolt://localhost:7687 -e NEO4J_USER=neo4j -e NEO4J_PASSWORD="$password")
+          start knowledge-graph "" "${neo4j_login[@]}"
+          start retrieval "" "${neo4j_login[@]}" -e SEARCH_PROVIDER=neo4j -e EMBEDDING_PROVIDER=gemini
+          start llm-engine "" -e LLM_PROVIDER=gemini -e RETRIEVAL_SERVICE_URL=http://localhost:8003
+          start agent-orchestrator "python mcp_runner.py" -e MCP_TRANSPORT=http -e MCP_API_KEY="$key" \
+            -e GRAPH_SERVICE_URL=http://localhost:8002 -e RETRIEVAL_SERVICE_URL=http://localhost:8003 -e LLM_ENGINE_URL=http://localhost:8004
+
+      - name: Wait until all four answer
+        run: |
+          for port in 8002 8003 8004 8005; do
+            docker run --rm --network container:neo4j curlimages/curl:8.11.1 -sf -o /dev/null \
+              --retry 60 --retry-delay 3 --retry-all-errors "http://localhost:$port/health"
+            echo "port $port answers"
+          done
+
+      - name: Load the demo data
+        run: |
+          pip install -q neo4j==5.20.0
+          python scripts/seed_neo4j.py
+        env:
+          NEO4J_URI: bolt://localhost:7687
+
+      - name: Call the MCP server like a real client
+        run: docker exec -i -e MCP_URL=http://localhost:8005/mcp/ agent-orchestrator python - < scripts/check_mcp.py
+
+      - name: Show logs
+        if: failure()
+        run: for svc in neo4j $SERVICES; do echo "=== $svc"; docker logs --tail 40 "$svc" 2>&1 || true; done
+
+      - name: Publish the images
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          owner=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          for svc in $SERVICES; do
+            docker tag "finsight-$svc" "ghcr.io/$owner/finsight-$svc:${{ github.sha }}"
+            docker push -q "ghcr.io/$owner/finsight-$svc:${{ github.sha }}"
+          done

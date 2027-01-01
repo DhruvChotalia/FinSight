@@ -230,35 +230,11 @@ jobs:
           kubectl get pods --namespace=${{ env.K8S_NAMESPACE }} -o wide
           kubectl get services --namespace=${{ env.K8S_NAMESPACE }}
 
-  # ── 4. Deploy MCP server to Azure Container Apps ─────────────────────────
-  deploy-aca:
-    name: Deploy MCP Server to Azure Container Apps
-    runs-on: ubuntu-latest
-    needs: [build-push, test]
-    environment: ${{ github.event.inputs.environment || 'production' }}
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Azure login
-        uses: azure/login@v2
-        with:
-          creds: ${{ secrets.AZURE_CREDENTIALS }}
-
-      - name: Deploy / update MCP Container App
-        uses: azure/container-apps-deploy-action@v1
-        with:
-          resourceGroup: ${{ env.AKS_RESOURCE_GROUP }}
-          containerAppName: finsight-mcp-server
-          imageToDeploy: ${{ env.ACR_REGISTRY }}/agent-orchestrator:${{ github.sha }}
-          containerAppEnvironment: finsight-aca-env
-          targetPort: 8005
-          command: "python mcp_runner.py"
-
-  # ── 5. Post-deploy smoke test ─────────────────────────────────────────────
+  # ── 4. Post-deploy smoke test ─────────────────────────────────────────────
   smoke-test:
     name: Smoke test all health endpoints
     runs-on: ubuntu-latest
-    needs: [deploy-aks, deploy-aca]
+    needs: [deploy-aks]
     steps:
       - name: Azure login
         uses: azure/login@v2

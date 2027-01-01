@@ -1,74 +1,101 @@
-// Azure Container App — MCP server (stdio transport via HTTP bridge)
-// Deployed separately from the REST API container for MCP-only workloads
+// The FinSight MCP server and the three services its tools call, as one Container App.
+// Containers in one app share localhost, so only the MCP server is reachable from outside.
+//
+// Cost: 1 vCPU and 2 GiB while running, nothing while idle. Azure's monthly free grant
+// (180,000 vCPU-seconds and 360,000 GiB-seconds) covers 50 hours of that.
 
 param location string = resourceGroup().location
 param environmentId string
-param acrLoginServer string
-param acrUsername string
+@description('Public images, for example ghcr.io/<owner>')
+param imagePrefix string
+param imageTag string
+param neo4jUri string
+param neo4jUser string = 'neo4j'
 @secure()
-param acrPassword string
-param imageTag string = 'latest'
+param neo4jPassword string
+@secure()
+param geminiApiKey string
+@secure()
+@minLength(32)
+param mcpApiKey string
 
-resource mcpServerApp 'Microsoft.App/containerApps@2023-05-01' = {
+var small = {
+  cpu: json('0.25')
+  memory: '0.5Gi'
+}
+var neo4j = [
+  { name: 'NEO4J_URI', value: neo4jUri }
+  { name: 'NEO4J_USER', value: neo4jUser }
+  { name: 'NEO4J_PASSWORD', secretRef: 'neo4j-password' }
+]
+var gemini = { name: 'GEMINI_API_KEY', secretRef: 'gemini-api-key' }
+
+resource mcpServer 'Microsoft.App/containerApps@2024-03-01' = {
   name: 'finsight-mcp-server'
   location: location
   properties: {
     managedEnvironmentId: environmentId
     configuration: {
       activeRevisionsMode: 'Single'
-      registries: [
-        {
-          server: acrLoginServer
-          username: acrUsername
-          passwordSecretRef: 'acr-password'
-        }
-      ]
-      secrets: [
-        {
-          name: 'acr-password'
-          value: acrPassword
-        }
-      ]
       ingress: {
-        external: false
+        external: true
         targetPort: 8005
-        transport: 'http'
+        allowInsecure: false
       }
+      secrets: [
+        { name: 'neo4j-password', value: neo4jPassword }
+        { name: 'gemini-api-key', value: geminiApiKey }
+        { name: 'mcp-api-key', value: mcpApiKey }
+      ]
     }
     template: {
       containers: [
         {
-          name: 'agent-orchestrator'
-          image: '${acrLoginServer}/agent-orchestrator:${imageTag}'
+          name: 'mcp-server'
+          image: '${imagePrefix}/finsight-agent-orchestrator:${imageTag}'
           command: ['python', 'mcp_runner.py']
-          resources: {
-            cpu: json('0.5')
-            memory: '1Gi'
-          }
+          resources: small
           env: [
-            { name: 'GRAPH_SERVICE_URL',      value: 'http://knowledge-graph:8002' }
-            { name: 'RETRIEVAL_SERVICE_URL',  value: 'http://retrieval:8003' }
-            { name: 'LLM_ENGINE_URL',         value: 'http://llm-engine:8004' }
-            { name: 'LOG_LEVEL',              value: 'INFO' }
+            { name: 'MCP_TRANSPORT', value: 'http' }
+            { name: 'MCP_API_KEY', secretRef: 'mcp-api-key' }
+            { name: 'GRAPH_SERVICE_URL', value: 'http://localhost:8002' }
+            { name: 'RETRIEVAL_SERVICE_URL', value: 'http://localhost:8003' }
+            { name: 'LLM_ENGINE_URL', value: 'http://localhost:8004' }
+          ]
+        }
+        {
+          name: 'knowledge-graph'
+          image: '${imagePrefix}/finsight-knowledge-graph:${imageTag}'
+          resources: small
+          env: neo4j
+        }
+        {
+          name: 'retrieval'
+          image: '${imagePrefix}/finsight-retrieval:${imageTag}'
+          resources: small
+          env: concat(neo4j, [
+            gemini
+            { name: 'SEARCH_PROVIDER', value: 'neo4j' }
+            { name: 'EMBEDDING_PROVIDER', value: 'gemini' }
+          ])
+        }
+        {
+          name: 'llm-engine'
+          image: '${imagePrefix}/finsight-llm-engine:${imageTag}'
+          resources: small
+          env: [
+            gemini
+            { name: 'LLM_PROVIDER', value: 'gemini' }
+            { name: 'RETRIEVAL_SERVICE_URL', value: 'http://localhost:8003' }
           ]
         }
       ]
       scale: {
-        minReplicas: 1
-        maxReplicas: 3
-        rules: [
-          {
-            name: 'http-scaling'
-            http: {
-              metadata: {
-                concurrentRequests: '10'
-              }
-            }
-          }
-        ]
+        minReplicas: 0   // shuts down when idle, which keeps it free
+        maxReplicas: 1   // a busy day cannot multiply the cost
       }
     }
   }
 }
 
-output fqdn string = mcpServerApp.properties.configuration.ingress.fqdn ?? 'not-exposed'
+output mcpUrl string = 'https://${mcpServer.properties.configuration.ingress.fqdn}/mcp/'

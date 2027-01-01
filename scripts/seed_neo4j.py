@@ -12,10 +12,13 @@ To add a fact, open its source first. No source, no fact.
 Run with: python scripts/seed_neo4j.py  (this clears the graph first)
 """
 import asyncio
+import os
+
 from neo4j import AsyncGraphDatabase
 
-URI = "bolt://localhost:7687"
-AUTH = ("neo4j", "finsight_local")
+# Defaults match docker-compose.yml
+URI = os.getenv("NEO4J_URI", "bolt://localhost:7687")
+AUTH = (os.getenv("NEO4J_USER", "neo4j"), os.getenv("NEO4J_PASSWORD", "finsight_local"))
 
 # ── Sources used more than once ──────────────────────────────────────────────
 
