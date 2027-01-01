@@ -25,6 +25,11 @@ OPENAI_COMPATIBLE = {
 }
 NOT_CONFIGURED = "not configured"
 
+# At its default "minimal" thinking, gemini-3.5-flash-lite often invents words ("Inovoidability").
+# Thinking counts towards max_tokens, so it gets room of its own.
+GEMINI_REASONING_EFFORT = "low"
+GEMINI_THINKING_TOKENS = 3072
+
 _client: ChatCompletionsClient | AsyncOpenAI | None = None
 
 
@@ -79,6 +84,8 @@ async def _complete(system_prompt: str, user_message: str, temperature: float, m
     options = {"max_tokens": max_tokens}
     if provider() == "gemini":
         options["temperature"] = temperature
+        options["reasoning_effort"] = GEMINI_REASONING_EFFORT
+        options["max_tokens"] = max_tokens + GEMINI_THINKING_TOKENS
     return await client.chat.completions.create(
         model=model,
         messages=[{"role": "system", "content": system_prompt}, {"role": "user", "content": user_message}],

@@ -45,17 +45,18 @@ def test_unknown_provider_is_rejected(monkeypatch):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("name, key_var, sends_temperature", [
-    ("gemini", "GEMINI_API_KEY", True), ("claude", "ANTHROPIC_API_KEY", False),
+@pytest.mark.parametrize("name, key_var, options", [
+    ("gemini", "GEMINI_API_KEY", {"temperature": 0.1, "reasoning_effort": "low", "max_tokens": 1024 + 3072}),
+    ("claude", "ANTHROPIC_API_KEY", {"max_tokens": 1024}),
 ])
-async def test_chat_complete(monkeypatch, name, key_var, sends_temperature):
+async def test_chat_complete(monkeypatch, name, key_var, options):
     seen = []
     monkeypatch.setenv("LLM_PROVIDER", name)
     monkeypatch.setenv(key_var, "real")
     monkeypatch.setattr(ic, "_client", fake_client(seen))
     assert await ic.chat_complete("system", "question") == ("Credit risk is rising.", 12)
     assert [m["role"] for m in seen[0]["messages"]] == ["system", "user"]
-    assert ("temperature" in seen[0]) == sends_temperature
+    assert {k: v for k, v in seen[0].items() if k not in ("model", "messages")} == options
 
 
 @pytest.mark.asyncio
